@@ -520,6 +520,142 @@ class MainActivity : Activity() {
                 }.start()
             }
         })
+        // Diagnóstico reversível: testa uma posição RGB por vez e restaura o valor original.
+        var originalLedTable: ByteArray? = null
+        var originalLightConfig: IntArray? = null
+        var activeTestIndex = -1
+        val ledTestStatus = TextView(this).apply {
+            text = "Teste físico ainda não executado. Carregue a tabela original antes de testar."
+            textSize = 12f
+            setTextColor(0xFFFFD58A.toInt())
+            setPadding(0, 8, 0, 6)
+        }
+        panel.addView(TextView(this).apply {
+            text = "ENGENHARIA REVERSA • TESTE DE LED INDIVIDUAL"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF72E6C1.toInt())
+            setPadding(0, 14, 0, 4)
+        })
+        panel.addView(TextView(this).apply {
+            text = "Salva a tabela RGB atual, ativa o modo Personalizado e testa somente o índice escolhido em vermelho. Ao avançar, a posição anterior é restaurada. Não feche o aplicativo antes de restaurar."
+            textSize = 11f
+            setTextColor(0xFF9EACC0.toInt())
+            setPadding(0, 0, 0, 6)
+        })
+        val ledIndexLabel = TextView(this).apply {
+            text = "Índice RGB: 0"
+            textSize = 13f
+            setTextColor(0xFFD7DEEA.toInt())
+        }
+        panel.addView(ledIndexLabel)
+        val ledIndexSeek = SeekBar(this).apply {
+            max = 60
+            progress = 0
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    ledIndexLabel.text = "Índice RGB: $progress"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        panel.addView(ledIndexSeek)
+        panel.addView(Button(this).apply {
+            text = "PREPARAR TESTE REVERSÍVEL"
+            setOnClickListener {
+                ledTestStatus.text = "Lendo configuração e salvando as 61 cores originais..."
+                isEnabled = false
+                Thread {
+                    val cfg = readLightConfig(device).first
+                    val table = readPerKeyColorTableBytes(device).first
+                    if (cfg == null || table == null) {
+                        runOnUiThread {
+                            ledTestStatus.text = "Não foi possível salvar o estado original. Nenhuma cor individual foi escrita."
+                            isEnabled = true
+                        }
+                    } else {
+                        val defaults = applyModeDefaults(device, 5).first
+                        val modeResult = if (defaults == null) "O firmware não confirmou o modo Personalizado." else
+                            writeLightConfig(device, 5, defaults[3], defaults[4], defaults[8], defaults[9], defaults[10], defaults[6] == 0)
+                        val confirmed = readLightConfig(device).first?.get(2) == 5
+                        runOnUiThread {
+                            if (confirmed) {
+                                originalLightConfig = cfg
+                                originalLedTable = table
+                                activeTestIndex = -1
+                                ledTestStatus.text = "Tabela original salva. Modo Personalizado confirmado. Escolha um índice e teste."
+                            } else {
+                                ledTestStatus.text = "Não foi possível confirmar o modo Personalizado: $modeResult Nenhuma cor individual foi escrita."
+                            }
+                            isEnabled = true
+                        }
+                    }
+                }.start()
+            }
+        })
+        panel.addView(Button(this).apply {
+            text = "TESTAR ÍNDICE SELECIONADO EM VERMELHO"
+            setOnClickListener {
+                val saved = originalLedTable
+                if (saved == null) {
+                    ledTestStatus.text = "Primeiro toque em PREPARAR TESTE REVERSÍVEL."
+                } else {
+                    val nextIndex = ledIndexSeek.progress
+                    ledTestStatus.text = "Restaurando índice anterior e testando posição $nextIndex..."
+                    Thread {
+                        var restoreOk = true
+                        if (activeTestIndex >= 0) {
+                            val p = activeTestIndex * 3
+                            restoreOk = writeSingleKeyColor(device, activeTestIndex,
+                                saved[p].toInt() and 0xFF, saved[p + 1].toInt() and 0xFF, saved[p + 2].toInt() and 0xFF).first
+                        }
+                        val result = if (restoreOk) writeSingleKeyColor(device, nextIndex, 255, 24, 24) else false to "Falha ao restaurar a posição anterior."
+                        runOnUiThread {
+                            if (result.first) {
+                                activeTestIndex = nextIndex
+                                ledTestStatus.text = "Índice $nextIndex enviado em vermelho. Observe qual tecla física acendeu."
+                            } else ledTestStatus.text = result.second
+                        }
+                    }.start()
+                }
+            }
+        })
+        panel.addView(Button(this).apply {
+            text = "RESTAURAR CORES E MODO ORIGINAIS"
+            setOnClickListener {
+                val saved = originalLedTable
+                val cfg = originalLightConfig
+                if (saved == null || cfg == null) {
+                    ledTestStatus.text = "Não há teste preparado nesta sessão."
+                } else {
+                    ledTestStatus.text = "Restaurando a posição testada e a configuração RGB original..."
+                    Thread {
+                        var ok = true
+                        if (activeTestIndex >= 0) {
+                            val p = activeTestIndex * 3
+                            ok = writeSingleKeyColor(device, activeTestIndex,
+                                saved[p].toInt() and 0xFF, saved[p + 1].toInt() and 0xFF, saved[p + 2].toInt() and 0xFF).first
+                        }
+                        val brightness0 = cfg[3].coerceIn(0, 4)
+                        val originalValue = if (brightness0 > 0) (cfg[10] * 4 / brightness0).coerceIn(0, 255) else 255
+                        val restoreMessage = writeLightConfig(device, cfg[2].coerceIn(0, 5), brightness0,
+                            cfg[4].coerceIn(0, 4), cfg[8], cfg[9], originalValue, cfg[6] == 0)
+                        val confirmed = readLightConfig(device).first
+                        runOnUiThread {
+                            if (ok && confirmed != null && confirmed[2] == cfg[2]) {
+                                activeTestIndex = -1
+                                originalLedTable = null
+                                originalLightConfig = null
+                                ledTestStatus.text = "Cores da posição testada e modo original restaurados."
+                            } else ledTestStatus.text = "Restauração solicitada, mas precisa ser conferida: $restoreMessage"
+                        }
+                    }.start()
+                }
+            }
+        })
+        panel.addView(ledTestStatus)
+
         panel.addView(TextView(this).apply {
             text = "EFEITO DE ILUMINAÇÃO"
             textSize = 13f
@@ -709,6 +845,61 @@ class MainActivity : Activity() {
         val nonBlack = colors.count { it.size == 3 && (it[0] != 0 || it[1] != 0 || it[2] != 0) }
         val unique = colors.map { it.joinToString(",") }.distinct().size
         return "Resposta RGB individual recebida: ${colors.size} posições, $nonBlack com cor diferente de preto e $unique combinações distintas. Isso confirma apenas a leitura da tabela; ainda não confirma quais posições correspondem às 61 teclas físicas. Nenhuma configuração foi gravada."
+    }
+
+    // Leitura bruta da tabela de 61 posições RGB; usada para permitir restauração exata.
+    private fun readPerKeyColorTableBytes(device: UsbDevice): Pair<ByteArray?, String> {
+        val output = ByteArray(61 * 3)
+        var offset = 0
+        while (offset < output.size) {
+            val command = ByteArray(64)
+            command[0] = 0x06
+            command[1] = 0x13
+            command[2] = 58
+            command[3] = (offset and 0xFF).toByte()
+            command[4] = ((offset shr 8) and 0xFF).toByte()
+            val (response, message) = vendorExchange(device, command)
+            if (response == null) return null to message
+            if (response.size < 8 || (response[0].toInt() and 0xFF) != 0xAA) {
+                return null to "Resposta inesperada ao ler a tabela RGB."
+            }
+            val take = minOf(56, output.size - offset, response.size - 8)
+            if (take <= 0) return null to "A tabela RGB veio vazia no deslocamento $offset."
+            for (i in 0 until take) output[offset + i] = response[8 + i]
+            offset += take
+        }
+        return output to "Tabela RGB original salva em memória."
+    }
+
+    // O comando 06 14 escreve uma única cor e, conforme o protocolo SDCX,
+    // não possui resposta. Por isso não usamos vendorExchange (que aguarda ACK).
+    private fun writeSingleKeyColor(device: UsbDevice, index: Int, red: Int, green: Int, blue: Int): Pair<Boolean, String> {
+        if (index !in 0..60) return false to "Índice fora do intervalo 0–60."
+        val endpoints = findVendorEndpoints(device) ?: return false to "Interface RGB 2 ou endpoints de 64 bytes não encontrados."
+        val connection = usbManager.openDevice(device) ?: return false to "Não foi possível abrir o teclado."
+        try {
+            if (!connection.claimInterface(endpoints.first, true)) return false to "Não foi possível reservar a interface RGB."
+            try {
+                val packet = ByteArray(64)
+                val offset = index * 3
+                packet[0] = 0x06
+                packet[1] = 0x14
+                packet[2] = 0x03
+                packet[3] = (offset and 0xFF).toByte()
+                packet[4] = ((offset shr 8) and 0xFF).toByte()
+                packet[8] = red.coerceIn(0, 255).toByte()
+                packet[9] = green.coerceIn(0, 255).toByte()
+                packet[10] = blue.coerceIn(0, 255).toByte()
+                val sent = connection.bulkTransfer(endpoints.third, packet, packet.size, 1200)
+                return if (sent == 64) true to "Cor enviada para o índice $index." else false to "Falha ao enviar cor individual (retorno $sent)."
+            } finally {
+                connection.releaseInterface(endpoints.first)
+            }
+        } catch (e: Exception) {
+            return false to "Erro ao escrever cor individual: ${e.message ?: "desconhecido"}"
+        } finally {
+            connection.close()
+        }
     }
 
     private fun applyModeDefaults(device: UsbDevice, mode: Int): Pair<IntArray?, String> {
