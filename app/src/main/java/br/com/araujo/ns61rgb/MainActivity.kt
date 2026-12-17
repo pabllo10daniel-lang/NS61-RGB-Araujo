@@ -210,12 +210,126 @@ class MainActivity : Activity() {
                     startActivity(Intent.createChooser(send, "Enviar diagnóstico USB"))
                 }
             })
+
+            card.addView(Button(this).apply {
+                text = "LER HID REPORT DESCRIPTORS"
+                setOnClickListener { readHidReportDescriptors(device, card) }
+            })
+
             status.text = "Descritores lidos. Use COMPARTILHAR DADOS USB para enviar o relatório."
         } catch (e: Exception) {
             status.text = "Falha ao ler descritores: ${e.message ?: "erro desconhecido"}"
         } finally {
             connection.close()
         }
+    }
+
+
+    private fun readHidReportDescriptors(device: UsbDevice, card: LinearLayout) {
+        val connection = usbManager.openDevice(device)
+        if (connection == null) {
+            status.text = "Não foi possível abrir o dispositivo para ler os descritores HID."
+            return
+        }
+        try {
+            val raw = connection.rawDescriptors
+            val lengths = parseHidReportDescriptorLengths(raw)
+            if (lengths.isEmpty()) {
+                status.text = "Nenhum HID Report Descriptor foi localizado nos descritores USB."
+                return
+            }
+            val reports = mutableListOf<Pair<Int, String>>()
+            val failures = mutableListOf<String>()
+            for ((interfaceNumber, length) in lengths) {
+                val buffer = ByteArray(length)
+                val received = connection.controlTransfer(
+                    UsbConstants.USB_DIR_IN or UsbConstants.USB_TYPE_STANDARD or UsbConstants.USB_RECIPIENT_INTERFACE,
+                    0x06,
+                    0x2200,
+                    interfaceNumber,
+                    buffer,
+                    length,
+                    3000
+                )
+                if (received > 0) {
+                    val hex = buffer.take(received).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+                    reports.add(interfaceNumber to hex)
+                } else {
+                    failures.add("Interface $interfaceNumber: leitura não retornou dados (código $received).")
+                }
+            }
+            val reportText = buildString {
+                appendLine("NS61 RGB ARAUJO — HID REPORT DESCRIPTORS")
+                appendLine("Produto: ${device.productName ?: "não identificado"}")
+                appendLine("Fabricante: ${device.manufacturerName ?: "não informado"}")
+                appendLine("VID: 0x${device.vendorId.hex4()}  PID: 0x${device.productId.hex4()}")
+                for ((interfaceNumber, hex) in reports) {
+                    appendLine()
+                    appendLine("INTERFACE $interfaceNumber")
+                    appendLine(hex)
+                }
+                if (failures.isNotEmpty()) {
+                    appendLine()
+                    appendLine("FALHAS")
+                    failures.forEach { appendLine(it) }
+                }
+            }
+            val output = TextView(this).apply {
+                text = reportText
+                textSize = 12f
+                setTextColor(0xFF9EDCFF.toInt())
+                setPadding(0, 12, 0, 8)
+                setTextIsSelectable(true)
+            }
+            card.addView(output)
+            card.addView(Button(this).apply {
+                text = "COMPARTILHAR DESCRITORES HID"
+                setOnClickListener {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "HID Report Descriptors — NS61")
+                        putExtra(Intent.EXTRA_TEXT, reportText)
+                    }
+                    startActivity(Intent.createChooser(send, "Enviar descritores HID"))
+                }
+            })
+            status.text = "Leitura HID concluída: ${reports.size} interface(s) lida(s), ${failures.size} falha(s)."
+        } catch (e: Exception) {
+            status.text = "Falha na leitura HID: ${e.message ?: "erro desconhecido"}"
+        } finally {
+            connection.close()
+        }
+    }
+
+    private fun parseHidReportDescriptorLengths(bytes: ByteArray): List<Pair<Int, Int>> {
+        fun u8(index: Int) = bytes[index].toInt() and 0xFF
+        fun u16(index: Int) = u8(index) or (u8(index + 1) shl 8)
+        val result = mutableListOf<Pair<Int, Int>>()
+        var currentInterface = -1
+        var offset = 0
+        while (offset + 2 <= bytes.size) {
+            val length = u8(offset)
+            if (length < 2 || offset + length > bytes.size) break
+            val type = u8(offset + 1)
+            if (type == 0x04 && length >= 9) {
+                currentInterface = u8(offset + 2)
+            } else if (type == 0x21 && length >= 9 && currentInterface >= 0) {
+                val subordinateCount = u8(offset + 5)
+                var subordinateOffset = offset + 6
+                repeat(subordinateCount) {
+                    if (subordinateOffset + 3 <= offset + length) {
+                        val subordinateType = u8(subordinateOffset)
+                        val subordinateLength = u16(subordinateOffset + 1)
+                        if (subordinateType == 0x22 && subordinateLength > 0) {
+                            result.add(currentInterface to subordinateLength)
+                        }
+                        subordinateOffset += 3
+                    }
+                }
+            }
+            offset += length
+        }
+        return result.distinct()
     }
 
     private fun requestUsbPermission(device: UsbDevice) {
