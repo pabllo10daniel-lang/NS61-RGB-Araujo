@@ -1,28 +1,28 @@
 package br.com.araujo.ns61rgb
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Typeface
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.graphics.Typeface
-import android.app.Activity
 
 class MainActivity : Activity() {
     private lateinit var usbManager: UsbManager
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
-
     private val permissionAction = "br.com.araujo.ns61rgb.USB_PERMISSION"
 
     private val permissionReceiver = object : BroadcastReceiver() {
@@ -36,7 +36,7 @@ class MainActivity : Activity() {
             }
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             status.text = if (granted && device != null) {
-                "Permissão USB concedida para ${device.deviceName}."
+                "Permissão USB concedida. Leia os descritores para avançar."
             } else {
                 "Permissão USB não concedida."
             }
@@ -47,12 +47,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
-        registerPermissionReceiver()
-        buildScreen()
-        refreshDevices()
-    }
-
-    private fun registerPermissionReceiver() {
         val filter = IntentFilter(permissionAction)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(permissionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -60,6 +54,8 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             registerReceiver(permissionReceiver, filter)
         }
+        buildScreen()
+        refreshDevices()
     }
 
     private fun buildScreen() {
@@ -68,23 +64,18 @@ class MainActivity : Activity() {
             setPadding(24, 28, 24, 24)
             setBackgroundColor(0xFF10131B.toInt())
         }
-
-        val title = TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = "NS61 RGB ARAUJO"
             textSize = 25f
             setTextColor(0xFFFFFFFF.toInt())
             typeface = Typeface.DEFAULT_BOLD
-        }
-        root.addView(title)
-
-        val subtitle = TextView(this).apply {
-            text = "Central USB • Diagnóstico do teclado"
+        })
+        root.addView(TextView(this).apply {
+            text = "Central USB • Diagnóstico avançado"
             textSize = 14f
             setTextColor(0xFFADB7CC.toInt())
             setPadding(0, 6, 0, 18)
-        }
-        root.addView(subtitle)
-
+        })
         status = TextView(this).apply {
             text = "Procurando dispositivos USB..."
             textSize = 14f
@@ -92,29 +83,19 @@ class MainActivity : Activity() {
             setPadding(0, 12, 0, 12)
         }
         root.addView(status)
-
-        val refresh = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "ATUALIZAR DISPOSITIVOS"
             setOnClickListener { refreshDevices() }
-        }
-        root.addView(refresh)
-
-        val warning = TextView(this).apply {
-            text = "Esta versão identifica o teclado e exibe dados USB. Ainda não envia comandos RGB: primeiro precisamos confirmar o controlador e o protocolo do NS61."
+        })
+        root.addView(TextView(this).apply {
+            text = "Nesta etapa, o aplicativo apenas lê informações e descritores USB. Nenhum comando RGB é enviado e nenhum firmware é alterado."
             textSize = 13f
             setTextColor(0xFFFFD58A.toInt())
             setPadding(0, 12, 0, 18)
-        }
-        root.addView(warning)
-
-        list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val scroll = ScrollView(this).apply { addView(list) }
-        root.addView(scroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-
+        })
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(list) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
     }
 
@@ -126,7 +107,7 @@ class MainActivity : Activity() {
             return
         }
         status.text = "${devices.size} dispositivo(s) USB encontrado(s)."
-        devices.forEach { device -> addDeviceCard(device) }
+        devices.forEach { addDeviceCard(it) }
     }
 
     private fun addDeviceCard(device: UsbDevice) {
@@ -135,48 +116,84 @@ class MainActivity : Activity() {
             setPadding(16, 14, 16, 14)
             setBackgroundColor(0xFF202635.toInt())
         }
-        val product = device.productName ?: "Produto não identificado"
-        val manufacturer = device.manufacturerName ?: "Fabricante não informado"
-        val heading = TextView(this).apply {
-            text = "$product"
+        card.addView(TextView(this).apply {
+            text = device.productName ?: "Produto não identificado"
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(0xFFFFFFFF.toInt())
-        }
-        card.addView(heading)
+        })
         val details = TextView(this).apply {
             text = buildString {
-                appendLine(manufacturer)
-                appendLine("Fabricante ID: 0x${device.vendorId.toString(16).uppercase().padStart(4, '0')}")
-                appendLine("Produto ID: 0x${device.productId.toString(16).uppercase().padStart(4, '0')}")
-                appendLine("USB: classe ${device.deviceClass}, subclasse ${device.deviceSubclass}, protocolo ${device.deviceProtocol}")
-                appendLine("Interfaces: ${device.interfaceCount}")
+                appendLine(device.manufacturerName ?: "Fabricante não informado")
+                appendLine("VID: 0x${device.vendorId.hex4()}   PID: 0x${device.productId.hex4()}")
+                appendLine("ID Android: ${device.deviceId}   Caminho: ${device.deviceName}")
+                appendLine("Versão USB: ${device.version}")
+                appendLine("Classe: ${device.deviceClass}   Subclasse: ${device.deviceSubclass}   Protocolo: ${device.deviceProtocol}")
+                appendLine("Configurações: ${device.configurationCount}   Interfaces: ${device.interfaceCount}")
                 for (i in 0 until device.interfaceCount) {
                     val intf = device.getInterface(i)
-                    appendLine("  Interface $i — classe ${intf.interfaceClass}, subclasse ${intf.interfaceSubclass}, protocolo ${intf.interfaceProtocol}, endpoints ${intf.endpointCount}")
+                    appendLine("Interface $i: classe ${intf.interfaceClass}, subclasse ${intf.interfaceSubclass}, protocolo ${intf.interfaceProtocol}")
                     for (e in 0 until intf.endpointCount) {
                         val ep = intf.getEndpoint(e)
                         val direction = if (ep.direction == UsbConstants.USB_DIR_IN) "IN" else "OUT"
-                        appendLine("    Endpoint $e: $direction, tipo ${ep.type}, endereço 0x${ep.address.toString(16)}")
+                        val type = when (ep.type) {
+                            UsbConstants.USB_ENDPOINT_XFER_CONTROL -> "CONTROLE"
+                            UsbConstants.USB_ENDPOINT_XFER_ISOC -> "ISÓCRONO"
+                            UsbConstants.USB_ENDPOINT_XFER_BULK -> "BULK"
+                            UsbConstants.USB_ENDPOINT_XFER_INT -> "INTERRUPÇÃO"
+                            else -> "?"
+                        }
+                        appendLine("  Endpoint $e: $direction / $type / endereço 0x${ep.address.hex2()} / pacote máx. ${ep.maxPacketSize}")
                     }
                 }
+                appendLine("Permissão: ${if (usbManager.hasPermission(device)) "concedida" else "necessária"}")
             }
             textSize = 13f
             setTextColor(0xFFD7DEEA.toInt())
             setPadding(0, 8, 0, 10)
         }
         card.addView(details)
-        val permissionButton = Button(this).apply {
-            text = if (usbManager.hasPermission(device)) "PERMISSÃO JÁ CONCEDIDA" else "SOLICITAR PERMISSÃO USB"
-            isEnabled = !usbManager.hasPermission(device)
+
+        val permissionGranted = usbManager.hasPermission(device)
+        card.addView(Button(this).apply {
+            text = if (permissionGranted) "PERMISSÃO USB CONCEDIDA" else "SOLICITAR PERMISSÃO USB"
+            isEnabled = !permissionGranted
             setOnClickListener { requestUsbPermission(device) }
-        }
-        card.addView(permissionButton)
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = 14 }
+        })
+        card.addView(Button(this).apply {
+            text = "LER DESCRITORES USB"
+            isEnabled = permissionGranted
+            setOnClickListener { readRawDescriptors(device, card) }
+        })
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 }
         list.addView(card, params)
+    }
+
+    private fun readRawDescriptors(device: UsbDevice, card: LinearLayout) {
+        val connection: UsbDeviceConnection? = usbManager.openDevice(device)
+        if (connection == null) {
+            status.text = "Não foi possível abrir o dispositivo. Confira a conexão e a permissão."
+            return
+        }
+        try {
+            val bytes = connection.rawDescriptors
+            val hex = bytes.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+            val descriptorText = TextView(this).apply {
+                text = if (hex.isBlank()) "O Android não retornou descritores brutos para este dispositivo."
+                else "DESCRITORES BRUTOS (somente leitura)\n$hex"
+                textSize = 12f
+                setTextColor(0xFF72E6C1.toInt())
+                setPadding(0, 12, 0, 8)
+                setTextIsSelectable(true)
+            }
+            card.addView(descriptorText)
+            status.text = "Descritores lidos. Copie os dados e envie para análise."
+        } catch (e: Exception) {
+            status.text = "Falha ao ler descritores: ${e.message ?: "erro desconhecido"}"
+        } finally {
+            connection.close()
+        }
     }
 
     private fun requestUsbPermission(device: UsbDevice) {
@@ -192,4 +209,7 @@ class MainActivity : Activity() {
         super.onDestroy()
         unregisterReceiver(permissionReceiver)
     }
+
+    private fun Int.hex4() = toString(16).uppercase().padStart(4, '0')
+    private fun Int.hex2() = toString(16).uppercase().padStart(2, '0')
 }
