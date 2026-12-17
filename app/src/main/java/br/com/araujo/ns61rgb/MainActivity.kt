@@ -657,6 +657,20 @@ class MainActivity : Activity() {
             }
         })
         panel.addView(ledTestStatus)
+        panel.addView(Button(this).apply {
+            text = "DIAGNÓSTICO USB / HID (SOMENTE LEITURA)"
+            setOnClickListener {
+                ledTestStatus.text = "Lendo descritores, endpoints e respostas brutas do protocolo..."
+                isEnabled = false
+                Thread {
+                    val report = runProtocolDiagnostics(device)
+                    runOnUiThread {
+                        ledTestStatus.text = report
+                        isEnabled = true
+                    }
+                }.start()
+            }
+        })
 
         panel.addView(TextView(this).apply {
             text = "EFEITO DE ILUMINAÇÃO"
@@ -741,42 +755,109 @@ class MainActivity : Activity() {
         ).apply { bottomMargin = 14 })
     }
 
+    // Coleta somente leitura: não muda modo, cores, brilho ou firmware.
+    private fun runProtocolDiagnostics(device: UsbDevice): String {
+        val out = StringBuilder()
+        out.appendLine("NS61 • DIAGNÓSTICO USB/HID")
+        out.appendLine("VID: 0x%04X • PID: 0x%04X".format(device.vendorId, device.productId))
+        out.appendLine("Interfaces: ${device.interfaceCount}")
+        for (i in 0 until device.interfaceCount) {
+            val intf = device.getInterface(i)
+            out.appendLine("IF ${intf.id}: class=${intf.interfaceClass} subclass=${intf.interfaceSubclass} protocol=${intf.interfaceProtocol}")
+            for (e in 0 until intf.endpointCount) {
+                val ep = intf.getEndpoint(e)
+                val dir = if (ep.direction == UsbConstants.USB_DIR_IN) "IN" else "OUT"
+                val type = when (ep.type) {
+                    UsbConstants.USB_ENDPOINT_XFER_INT -> "INTERRUPT"
+                    UsbConstants.USB_ENDPOINT_XFER_BULK -> "BULK"
+                    UsbConstants.USB_ENDPOINT_XFER_CONTROL -> "CONTROL"
+                    UsbConstants.USB_ENDPOINT_XFER_ISOC -> "ISO"
+                    else -> "?"
+                }
+                out.appendLine("  EP addr=0x%02X %s %s maxPacket=${ep.maxPacketSize} interval=${ep.interval}".format(ep.address, dir, type))
+            }
+        }
+        val requests = listOf(
+            "GET_KEYBOARD_CONFIG 0x05" to byteArrayOf(0x06, 0x05),
+            "GET_LIGHT 0x0A" to byteArrayOf(0x06, 0x0A),
+            "GET_KEY_RGB offset 0 0x13" to byteArrayOf(0x06, 0x13, 58, 0, 0),
+            "GET_MODE_DEFAULTS mode 5" to byteArrayOf(0x06, 0x16, 0, 0, 0, 1, 0, 5),
+            "GET_MODE_DEFAULTS mode 12" to byteArrayOf(0x06, 0x16, 0, 0, 0, 1, 0, 12)
+        )
+        for ((label, bytes) in requests) {
+            val command = ByteArray(64)
+            bytes.copyInto(command)
+            val (response, message) = vendorExchange(device, command)
+            out.appendLine("")
+            out.appendLine(label)
+            out.appendLine("TX: " + command.take(16).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) })
+            out.appendLine("RX: " + (response?.take(24)?.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) } ?: "SEM RESPOSTA"))
+            out.appendLine(message)
+        }
+        out.appendLine("")
+        out.appendLine("Modos 5 e 12 foram apenas consultados; nenhum foi ativado.")
+        out.appendLine("O PID 36AE:FE61 é reconhecido pela família SDCX, mas seu layout e modo custom não estão validados.")
+        return out.toString()
+    }
+
     private fun findVendorEndpoints(device: UsbDevice): Triple<android.hardware.usb.UsbInterface, android.hardware.usb.UsbEndpoint, android.hardware.usb.UsbEndpoint>? {
-        val intf = (0 until device.interfaceCount).map { device.getInterface(it) }
-            .firstOrNull { it.id == 2 && it.interfaceClass == UsbConstants.USB_CLASS_HID } ?: return null
-        val input = (0 until intf.endpointCount).map { intf.getEndpoint(it) }
-            .firstOrNull { it.direction == UsbConstants.USB_DIR_IN && it.maxPacketSize >= 64 } ?: return null
-        val output = (0 until intf.endpointCount).map { intf.getEndpoint(it) }
-            .firstOrNull { it.direction == UsbConstants.USB_DIR_OUT && it.maxPacketSize >= 64 } ?: return null
-        return Triple(intf, input, output)
+        // Prefer interface 2, but do not assume interface numbering is stable across firmware.
+        val candidates = (0 until device.interfaceCount).map { device.getInterface(it) }
+            .filter { it.interfaceClass == UsbConstants.USB_CLASS_HID }
+            .sortedBy { if (it.id == 2) 0 else 1 }
+        for (intf in candidates) {
+            val endpoints = (0 until intf.endpointCount).map { intf.getEndpoint(it) }
+            val input = endpoints.firstOrNull {
+                it.direction == UsbConstants.USB_DIR_IN && it.maxPacketSize >= 64 &&
+                    (it.type == UsbConstants.USB_ENDPOINT_XFER_INT || it.type == UsbConstants.USB_ENDPOINT_XFER_BULK)
+            }
+            val output = endpoints.firstOrNull {
+                it.direction == UsbConstants.USB_DIR_OUT && it.maxPacketSize >= 64 &&
+                    (it.type == UsbConstants.USB_ENDPOINT_XFER_INT || it.type == UsbConstants.USB_ENDPOINT_XFER_BULK)
+            }
+            if (input != null && output != null) return Triple(intf, input, output)
+        }
+        return null
     }
 
     private fun vendorExchange(device: UsbDevice, command: ByteArray): Pair<ByteArray?, String> {
-        val endpoints = findVendorEndpoints(device) ?: return null to "Interface RGB 2 ou endpoints de 64 bytes não encontrados."
+        val endpoints = findVendorEndpoints(device) ?: return null to "Interface HID de configuração com endpoints IN/OUT de 64 bytes não encontrada."
         val connection = usbManager.openDevice(device) ?: return null to "Não foi possível abrir o teclado. Verifique a permissão USB."
         try {
-            if (!connection.claimInterface(endpoints.first, true)) return null to "O Android não conseguiu reservar a interface RGB."
+            if (!connection.claimInterface(endpoints.first, true)) return null to "O Android não conseguiu reservar a interface HID de configuração."
             try {
+                // Remove relatórios antigos pendentes antes de iniciar uma nova transação.
+                for (drain in 0 until 8) {
+                    val stale = ByteArray(64)
+                    val count = connection.bulkTransfer(endpoints.second, stale, stale.size, 25)
+                    if (count <= 0) break
+                }
                 val packet = ByteArray(64)
                 command.copyInto(packet, endIndex = minOf(command.size, packet.size))
                 val sent = connection.bulkTransfer(endpoints.third, packet, packet.size, 1200)
-                if (sent != 64) return null to "Falha ao enviar relatório RGB (retorno $sent)."
-                for (attempt in 0 until 4) {
+                if (sent != 64) return null to "Falha ao enviar relatório HID de 64 bytes (retorno $sent)."
+                var unexpected = ""
+                for (attempt in 0 until 8) {
                     val response = ByteArray(64)
                     val count = connection.bulkTransfer(endpoints.second, response, response.size, 900)
-                    if (count > 0) {
-                        val data = response.copyOf(count)
-                        // 0xAA 0xFA é ACK intermediário; aguarde o relatório de dados.
-                        if (count >= 2 && (data[0].toInt() and 0xFF) == 0xAA && (data[1].toInt() and 0xFF) == 0xFA) continue
-                        return data to "Comunicação USB concluída."
+                    if (count <= 0) continue
+                    val data = response.copyOf(count)
+                    val b0 = data.getOrNull(0)?.toInt()?.and(0xFF) ?: -1
+                    val b1 = data.getOrNull(1)?.toInt()?.and(0xFF) ?: -1
+                    if (b0 == 0xAA && b1 == 0xFA) continue
+                    if (b0 == 0xAA && b1 == (command.getOrNull(1)?.toInt()?.and(0xFF) ?: -2)) {
+                        return data to "Resposta HID correspondente ao comando 0x%02X.".format(b1)
                     }
+                    unexpected = data.take(8).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
                 }
-                return null to "O comando foi enviado, mas o teclado não respondeu no tempo limite."
+                return null to if (unexpected.isNotEmpty())
+                    "Nenhuma resposta correspondente a 0x%02X. Último relatório ignorado: %s".format(command.getOrNull(1)?.toInt()?.and(0xFF) ?: 0, unexpected)
+                else "O comando foi enviado, mas o teclado não respondeu no tempo limite."
             } finally {
                 connection.releaseInterface(endpoints.first)
             }
         } catch (e: Exception) {
-            return null to "Erro na comunicação RGB: ${e.message ?: "desconhecido"}"
+            return null to "Erro na comunicação HID: ${e.message ?: "desconhecido"}"
         } finally {
             connection.close()
         }
