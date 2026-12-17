@@ -73,7 +73,7 @@ class EffectPreviewView(context: Context) : View(context) {
             audioStatus = "Captura de áudio ativa"
             true
         } catch (e: Exception) {
-            audioStatus = "Captura indisponível: \${e.message ?: "restrição do Android"}"
+            audioStatus = "Captura indisponível: ${e.message ?: "restrição do Android"}"
             false
         }
     }
@@ -147,7 +147,7 @@ class EffectPreviewView(context: Context) : View(context) {
         paint.color = Color.rgb(151, 170, 194)
         paint.textSize = 10f
         paint.textAlign = Paint.Align.CENTER
-        canvas.drawText("PRÉVIA ANIMADA • \${effect.uppercase()}", w / 2f, h - 3f, paint)
+        canvas.drawText("PRÉVIA ANIMADA • ${effect.uppercase()}", w / 2f, h - 3f, paint)
     }
 
     private fun colorFor(name: String, x: Float, y: Float, row: Int, col: Int, now: Long): Int {
