@@ -4,7 +4,7 @@ Aplicativo Android nativo para identificar o teclado New Sunny NS61 conectado po
 
 ## Estado atual
 
-Versão inicial de diagnóstico USB. O aplicativo lista dispositivos, VID/PID, classes, interfaces e endpoints, e solicita permissão USB ao Android. **Ainda não controla efeitos RGB**: o protocolo do NS61 precisa ser identificado primeiro.
+Versão 0.4.0 de diagnóstico USB. O aplicativo lista dispositivos, VID/PID, classes, interfaces e endpoints, solicita permissão USB, lê descritores brutos em modo somente leitura e permite compartilhar um relatório para análise. **Ainda não controla efeitos RGB**: o protocolo do NS61 precisa ser identificado primeiro.
 
 ## Compilar
 
