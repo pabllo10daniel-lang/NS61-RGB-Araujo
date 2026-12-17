@@ -73,7 +73,7 @@ class EffectPreviewView(context: Context) : View(context) {
             audioStatus = "Captura de áudio ativa"
             true
         } catch (e: Exception) {
-            audioStatus = "Captura indisponível: ${e.message ?: "restrição do Android"}"
+            audioStatus = "Captura indisponível: " + (e.message ?: "erro do Android")
             false
         }
     }
@@ -193,7 +193,7 @@ class EffectPreviewView(context: Context) : View(context) {
                 value = 0.12f + pulse * 0.88f
             }
             "Aurora" -> {
-                hue = (135f + 95f * sin(time * 0.7 + x * 5f + y * 2f)).coerceIn(0f, 280f)
+                hue = (135f + 95f * sin(time * 0.7 + x.toDouble() * 5.0 + y.toDouble() * 2.0)).coerceIn(0f, 280f)
                 value = (0.28 + 0.72 * (0.5 + 0.5 * sin(time * 1.8 + x * 7 - y * 4))).toFloat()
             }
             "Música" -> {
