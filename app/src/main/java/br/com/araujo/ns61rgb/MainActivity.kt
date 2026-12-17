@@ -575,9 +575,10 @@ class MainActivity : Activity() {
                             isEnabled = true
                         }
                     } else {
-                        val defaults = applyModeDefaults(device, 5).first
-                        val modeResult = if (defaults == null) "O firmware não confirmou o modo Personalizado." else
-                            writeLightConfig(device, 5, defaults[3], defaults[4], defaults[8], defaults[9], defaults[10], defaults[6] == 0)
+                        val brightness0 = cfg[3].coerceIn(0, 4)
+                        val originalValue = if (brightness0 > 0) (cfg[10] * 4 / brightness0).coerceIn(0, 255) else 255
+                        val modeResult = writeLightConfig(device, 5, brightness0, cfg[4].coerceIn(0, 4),
+                            cfg[8], cfg[9], originalValue, cfg[6] == 0)
                         val confirmed = readLightConfig(device).first?.get(2) == 5
                         runOnUiThread {
                             if (confirmed) {
