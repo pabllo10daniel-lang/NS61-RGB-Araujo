@@ -33,12 +33,12 @@ jobs:
       - name: Name versioned APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/NS61-Araujo-v1.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/NS61-Araujo-v1.4.apk
       - name: Upload versioned APK
         uses: actions/upload-artifact@v4
         with:
-          name: NS61-Araujo-v1.3
-          path: dist/NS61-Araujo-v1.3.apk
+          name: NS61-Araujo-v1.4
+          path: dist/NS61-Araujo-v1.4.apk
           if-no-files-found: error
           retention-days: 14
       - name: Prepare permanent signing key
