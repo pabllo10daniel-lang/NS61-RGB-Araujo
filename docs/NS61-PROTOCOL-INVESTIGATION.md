@@ -65,3 +65,19 @@ The upstream project lists 36AE:FE61 as a recognised USB ID, but explicitly clas
 ## Current conclusion
 
 Transport and read-only command handling are working. The remaining blocker is not USB discovery: it is the missing NS61-specific lighting capability/layout confirmation and the lack of evidence that per-key writes are accepted by this firmware. Physical RGB effects must remain marked as unverified until a write/read-back test and physical key mapping both succeed.
+
+
+## Follow-up: device database and mode-number distinction
+
+A deeper inspection of the upstream `sdcx/devices.json` and `docs/DEVICES.md` clarifies an important distinction:
+
+- `36AE:FE61` appears in the vendor-derived accepted USB-ID filter. This proves that the vendor WebHID configurator recognises the USB ID; it does not provide a model name, key layout, or mode table for that PID.
+- The upstream project documents a different device, `36AE:246F` (G-LRA k6_n1), with thirteen lighting modes and Custom at mode 12. That example demonstrates that mode numbering can vary even within VID 36AE, but it is a six-key keypad and is not evidence that the NS61's mode 12 is Custom.
+- The user's NS61 GET_LIGHT response reports current mode 11 (response byte offset 7). This is an additional clue that the firmware exposes a mode range beyond the six-mode HCY-K006 example.
+- The NS61's successful GET_MODE_DEFAULTS responses for 5 and 12 only establish that those queries are accepted and return data. They do not prove either mode's semantic name or per-key LED ownership.
+
+Consequently, mode 12 is a hypothesis worth validating against the official configurator's per-device data or a captured official transaction, not a safe assumption to activate automatically. The current app's named mode buttons 0–5 are not a complete representation of the NS61 firmware's reported mode space. Do not expose unverified labels for modes 6–20.
+
+## Next evidence to obtain
+
+The most decisive external evidence is the official SDCX WebHID configurator's per-device configuration after it identifies this exact keyboard. A capture should include the model/profile metadata and the sequence used when the user selects its Custom/per-key colour mode. If the official site offers a matching device profile, capture only the configuration traffic for that operation; do not capture or replay firmware-update or bootloader traffic. The app should then mirror the exact mode identifier and transaction framing, and verify the RGB table by read-back before any animation engine is enabled.
