@@ -120,7 +120,8 @@ class EffectPreviewView(context: Context) : View(context) {
         rows.forEachIndexed { rowIndex, keys ->
             val y = top + rowIndex * (rowHeight + rowGap)
             val available = w - outer * 2 - keyGap * (keys.size - 1)
-            val unit = available / keys.size
+            val totalWeight = keys.sumOf { if (it == "SPACE") 4.2 else if (it.length > 3) 1.35 else 1.0 }
+            val unit = available / totalWeight.toFloat()
             var x = outer
             keys.forEachIndexed { keyIndex, label ->
                 val weight = if (label == "SPACE") 4.2f else if (label.length > 3) 1.35f else 1f
