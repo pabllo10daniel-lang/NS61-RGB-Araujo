@@ -60,6 +60,9 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
+        window.statusBarColor = 0xFF080B12.toInt()
+        window.navigationBarColor = 0xFF080B12.toInt()
+        window.decorView.systemUiVisibility = 0
         val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(0xFF080B12.toInt()) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -391,8 +394,9 @@ class MainActivity : Activity() {
         var hue = 190
         var saturation = 220
         var value = 255
+        var palette = false
         fun applyConfig() {
-            feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value)
+            feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value, palette)
         }
         fun applyModeDefaults(modeValue: Int) {
             val result = this@MainActivity.applyModeDefaults(device, modeValue)
@@ -404,8 +408,9 @@ class MainActivity : Activity() {
                 speed = cfg[4].coerceIn(0, 4)
                 hue = cfg[8]
                 saturation = cfg[9]
-                value = cfg[10]
-                feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value)
+                value = if (brightness > 0) (cfg[10] * 4 / brightness).coerceIn(0, 255) else 255
+                palette = cfg[6] == 0
+                feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value, palette)
             }
         }
         panel.addView(Button(this).apply {
@@ -420,8 +425,9 @@ class MainActivity : Activity() {
                     speed = cfg[4].coerceIn(0, 4)
                     hue = cfg[8]
                     saturation = cfg[9]
-                    value = cfg[10]
-                    feedback.text = "Leitura concluída • modo $mode • brilho $brightness/4 • velocidade $speed/4 • HSV($hue,$saturation,$value)"
+                    value = if (brightness > 0) (cfg[10] * 4 / brightness).coerceIn(0, 255) else 255
+                    palette = cfg[6] == 0
+                    feedback.text = "Leitura concluída • modo $mode • brilho $brightness/4 • velocidade $speed/4 • ${if (palette) "paleta RGB" else "cor personalizada"}"
                 }
             }
         })
@@ -493,6 +499,7 @@ class MainActivity : Activity() {
                     text = name
                     setOnClickListener {
                         hue = hsv.first; saturation = hsv.second; value = hsv.third
+                        palette = false
                         if (mode == 0) mode = 1
                         applyConfig()
                     }
@@ -500,6 +507,14 @@ class MainActivity : Activity() {
             }
             panel.addView(row)
         }
+        panel.addView(Button(this).apply {
+            text = "RAINBOW • PALETA RGB DO TECLADO"
+            setOnClickListener {
+                palette = true
+                if (mode == 0) mode = 1
+                applyConfig()
+            }
+        })
         panel.addView(Button(this).apply {
             text = "APLICAR COR / CONFIGURAÇÃO"
             setOnClickListener { applyConfig() }
@@ -605,7 +620,7 @@ class MainActivity : Activity() {
         return cfg to "Configuração RGB lida."
     }
 
-    private fun writeLightConfig(device: UsbDevice, mode: Int, brightness: Int, speed: Int, hue: Int, saturation: Int, value: Int): String {
+    private fun writeLightConfig(device: UsbDevice, mode: Int, brightness: Int, speed: Int, hue: Int, saturation: Int, value: Int, palette: Boolean = false): String {
         val packet = ByteArray(64)
         packet[0] = 0x06; packet[1] = 0x0B; packet[2] = 0x0B
         packet[5] = 0x01; packet[6] = 0x00
@@ -613,13 +628,26 @@ class MainActivity : Activity() {
         packet[8] = brightness.coerceIn(0, 4).toByte()
         packet[9] = speed.coerceIn(0, 4).toByte()
         packet[10] = 0x00
-        packet[11] = if (mode == 0) 0x00 else 0x01
+        packet[11] = if (mode == 0 || palette) 0x00 else 0x01
         packet[12] = 0x00
         packet[13] = hue.coerceIn(0, 255).toByte()
         packet[14] = saturation.coerceIn(0, 255).toByte()
-        packet[15] = value.coerceIn(0, 255).toByte()
+        // O firmware SDCX combina brilho e valor HSV. Sem esta escala,
+        // o controle de brilho aparenta não fazer diferença.
+        val scaledValue = if (brightness <= 0) 0 else (value.coerceIn(0, 255) * brightness / 4)
+        packet[15] = scaledValue.coerceIn(0, 255).toByte()
         val (response, message) = vendorExchange(device, packet)
-        return if (response != null) "Comando RGB enviado. Resposta do teclado recebida." else message
+        if (response == null) return message
+        val (actual, readMessage) = readLightConfig(device)
+        if (actual == null) return "Comando enviado, mas não foi possível confirmar a configuração: $readMessage"
+        val modeOk = actual[2] == mode
+        val brightnessOk = actual[3] == brightness
+        val paletteOk = (actual[6] == 0) == (mode == 0 || palette)
+        return if (modeOk && brightnessOk && paletteOk) {
+            "Confirmado pelo NS61 • modo $mode • brilho $brightness/4 • ${if (palette) "paleta RGB" else "cor única"}."
+        } else {
+            "O NS61 respondeu, mas a leitura divergiu: modo ${actual[2]}, brilho ${actual[3]}/4, paleta ${if (actual[6] == 0) "RGB" else "cor única"}. Confira a compatibilidade deste modo."
+        }
     }
 
     private fun requestUsbPermission(device: UsbDevice) {
