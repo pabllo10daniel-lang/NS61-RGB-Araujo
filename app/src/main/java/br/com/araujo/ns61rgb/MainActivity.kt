@@ -243,7 +243,7 @@ class MainActivity : Activity() {
             for ((interfaceNumber, length) in lengths) {
                 val buffer = ByteArray(length)
                 val received = connection.controlTransfer(
-                    UsbConstants.USB_DIR_IN or UsbConstants.USB_TYPE_STANDARD or UsbConstants.USB_RECIPIENT_INTERFACE,
+                    UsbConstants.USB_DIR_IN or UsbConstants.USB_TYPE_STANDARD or 0x01,
                     0x06,
                     0x2200,
                     interfaceNumber,
