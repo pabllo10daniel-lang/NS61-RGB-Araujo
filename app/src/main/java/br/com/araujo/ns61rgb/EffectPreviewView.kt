@@ -25,6 +25,7 @@ class EffectPreviewView(context: Context) : View(context) {
     private val handler = Handler(Looper.getMainLooper())
     private var effect = "Arco-íris"
     private var audioLevel = 0f
+    private val audioBands = FloatArray(8)
     private var visualizer: Visualizer? = null
     private var audioStatus = "Áudio desligado"
 
@@ -66,8 +67,23 @@ class EffectPreviewView(context: Context) : View(context) {
                     val rms = kotlin.math.sqrt(sum / max(1, waveform.size))
                     audioLevel = (rms / 72.0).toFloat().coerceIn(0f, 1f)
                 }
-                override fun onFftDataCapture(v: Visualizer, fft: ByteArray, samplingRate: Int) {}
-            }, Visualizer.getMaxCaptureRate() / 2, true, false)
+                override fun onFftDataCapture(v: Visualizer, fft: ByteArray, samplingRate: Int) {
+                    val complexBins = fft.size / 2
+                    for (band in 0 until 8) {
+                        val start = (1 shl (band + 1)).coerceAtMost(complexBins - 1)
+                        val end = (1 shl (band + 2)).coerceAtMost(complexBins)
+                        var peak = 0.0
+                        for (bin in start until max(start + 1, end)) {
+                            if (bin >= complexBins) break
+                            val real = fft[bin * 2].toInt()
+                            val imaginary = fft[bin * 2 + 1].toInt()
+                            val magnitude = kotlin.math.sqrt((real * real + imaginary * imaginary).toDouble())
+                            if (magnitude > peak) peak = magnitude
+                        }
+                        audioBands[band] = (peak / 180.0).toFloat().coerceIn(0f, 1f)
+                    }
+                }
+            }, Visualizer.getMaxCaptureRate() / 2, true, true)
             capture.enabled = true
             visualizer = capture
             audioStatus = "Captura de áudio ativa"
@@ -85,6 +101,7 @@ class EffectPreviewView(context: Context) : View(context) {
         } catch (_: Exception) {}
         visualizer = null
         audioLevel = 0f
+        audioBands.fill(0f)
         audioStatus = "Áudio desligado"
     }
 
@@ -198,8 +215,9 @@ class EffectPreviewView(context: Context) : View(context) {
             }
             "Música" -> {
                 hue = (185f + x * 155f + audioLevel * 70f) % 360f
-                val bar = ((1f - y) * 0.9f + audioLevel * 0.85f).coerceIn(0f, 1f)
-                value = if (bar > 0.28f) (0.25f + audioLevel * 0.75f).coerceIn(0f, 1f) else 0.08f
+                val band = audioBands[(x * audioBands.size).toInt().coerceIn(0, audioBands.lastIndex)]
+                val bar = (band * 0.95f + audioLevel * 0.25f).coerceIn(0f, 1f)
+                value = if ((1f - y) < bar) (0.25f + bar * 0.75f).coerceIn(0f, 1f) else 0.08f
             }
             "Ondulação" -> {
                 val dx = x - (0.5f + 0.22f * sin(time * 0.8).toFloat())
