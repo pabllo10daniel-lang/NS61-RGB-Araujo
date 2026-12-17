@@ -210,7 +210,7 @@ class EffectPreviewView(context: Context) : View(context) {
                 value = 0.12f + pulse * 0.88f
             }
             "Aurora" -> {
-                hue = (135f + 95f * sin(time * 0.7 + x.toDouble() * 5.0 + y.toDouble() * 2.0)).coerceIn(0f, 280f)
+                hue = (135.0 + 95.0 * sin(time * 0.7 + x.toDouble() * 5.0 + y.toDouble() * 2.0)).toFloat().coerceIn(0f, 280f)
                 value = (0.28 + 0.72 * (0.5 + 0.5 * sin(time * 1.8 + x * 7 - y * 4))).toFloat()
             }
             "Música" -> {
@@ -224,7 +224,7 @@ class EffectPreviewView(context: Context) : View(context) {
                 val dy = y - 0.5f
                 val distance = kotlin.math.sqrt(dx * dx + dy * dy)
                 val ring = 0.5 + 0.5 * sin(distance * 35.0 - time * 7.0)
-                hue = (190f + distance * 170f) % 360f
+                hue = (190.0 + distance * 170.0).toFloat() % 360f
                 value = (0.12 + 0.88 * ring).toFloat()
             }
             else -> {
