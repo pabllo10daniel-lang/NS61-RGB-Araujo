@@ -594,8 +594,10 @@ class MainActivity : Activity() {
             val command = ByteArray(64)
             command[0] = 0x06
             command[1] = 0x16
-            command[4] = 0x01
-            command[6] = modeValue.toByte()
+            // SDCX wire format: 06 16 00 00 00 01 00 <mode>.
+            // The length/type marker and mode byte were previously shifted.
+            command[5] = 0x01
+            command[7] = modeValue.toByte()
             val (response, _) = vendorExchange(device, command)
             if (response != null && response.size >= 16 && (response[0].toInt() and 0xFF) == 0xAA) {
                 val p = response.map { it.toInt() and 0xFF }
@@ -653,8 +655,9 @@ class MainActivity : Activity() {
         val command = ByteArray(64)
         command[0] = 0x06
         command[1] = 0x16
-        command[4] = 0x01
-        command[6] = mode.coerceIn(0, 5).toByte()
+        // SDCX wire format: 06 16 00 00 00 01 00 <mode>.
+        command[5] = 0x01
+        command[7] = mode.coerceIn(0, 5).toByte()
         val (response, message) = vendorExchange(device, command)
         if (response == null) return null to message
         if (response.size < 16 || (response[0].toInt() and 0xFF) != 0xAA) {
