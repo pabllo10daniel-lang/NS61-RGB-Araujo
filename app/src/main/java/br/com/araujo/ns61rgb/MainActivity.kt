@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -83,7 +84,7 @@ class MainActivity : Activity() {
         })
         val devicePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 14)
-            setBackgroundColor(0xFF151D2A.toInt())
+            background = roundedBackground(0xFF151D2A.toInt())
         }
         devicePanel.addView(TextView(this).apply {
             text = "SEU DISPOSITIVO"; textSize = 10f; letterSpacing = 0.14f
@@ -115,7 +116,7 @@ class MainActivity : Activity() {
     private fun addKeyboardPreview(root: LinearLayout) {
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(10, 12, 10, 12)
-            setBackgroundColor(0xFF171E2B.toInt())
+            background = roundedBackground(0xFF171E2B.toInt())
         }
         val rows = listOf(
             listOf("ESC","1","2","3","4","5","6","7","8","9","0","-","=","⌫"),
@@ -145,6 +146,14 @@ class MainActivity : Activity() {
         })
     }
 
+
+    private fun roundedBackground(color: Int, radius: Float = 18f): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius
+            setStroke(1, 0xFF263548.toInt())
+        }
+    }
 
     private fun refreshDevices() {
         list.removeAllViews()
@@ -367,7 +376,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(14, 14, 14, 14)
-            setBackgroundColor(0xFF172B35.toInt())
+            background = roundedBackground(0xFF172B35.toInt())
         }
         panel.addView(TextView(this).apply {
             text = "CONTROLE RGB • INTERFACE 2"
