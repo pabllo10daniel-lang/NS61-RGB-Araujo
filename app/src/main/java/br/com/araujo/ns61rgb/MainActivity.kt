@@ -60,78 +60,88 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(0xFF090D16.toInt())
-        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(0xFF080B12.toInt()) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 26, 22, 28)
-            setBackgroundColor(0xFF090D16.toInt())
+            setPadding(20, 24, 20, 30)
+            setBackgroundColor(0xFF080B12.toInt())
         }
         root.addView(TextView(this).apply {
-            text = "NS61"
-            textSize = 13f
-            letterSpacing = 0.22f
-            setTextColor(0xFF72E6C1.toInt())
-            typeface = Typeface.DEFAULT_BOLD
+            text = "NS61  /  ARAUJO"; textSize = 12f; letterSpacing = 0.18f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF71F5D0.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "RGB CONTROL"
-            textSize = 30f
-            letterSpacing = 0.04f
-            setTextColor(0xFFFFFFFF.toInt())
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 2, 0, 0)
+            text = "CONTROL CENTER"; textSize = 27f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF5F7FC.toInt()); setPadding(0, 5, 0, 2)
         })
         root.addView(TextView(this).apply {
-            text = "Seu teclado. Sua iluminação. Seu estilo."
-            textSize = 14f
-            setTextColor(0xFF9AA8BD.toInt())
-            setPadding(0, 4, 0, 18)
+            text = "Iluminação • Personalização • New Sunny NS61"; textSize = 13f
+            setTextColor(0xFF8D9AAF.toInt()); setPadding(0, 0, 0, 18)
         })
-        val statusPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 14, 16, 14)
-            setBackgroundColor(0xFF151E2D.toInt())
+        val devicePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 14)
+            setBackgroundColor(0xFF151D2A.toInt())
         }
-        statusPanel.addView(TextView(this).apply {
-            text = "DISPOSITIVO"
-            textSize = 11f
-            letterSpacing = 0.12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(0xFF8292AA.toInt())
+        devicePanel.addView(TextView(this).apply {
+            text = "SEU DISPOSITIVO"; textSize = 10f; letterSpacing = 0.14f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF8292AA.toInt())
         })
         status = TextView(this).apply {
-            text = "Procurando o New Sunny NS61..."
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(0xFF72E6C1.toInt())
-            setPadding(0, 7, 0, 0)
+            text = "Procurando seu NS61..."; textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF71F5D0.toInt()); setPadding(0, 6, 0, 0)
         }
-        statusPanel.addView(status)
-        root.addView(statusPanel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = 12 })
-        root.addView(Button(this).apply {
-            text = "CONECTAR / ATUALIZAR TECLADO"
-            setOnClickListener { refreshDevices() }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = 18 })
+        devicePanel.addView(status)
+        root.addView(devicePanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 })
         root.addView(TextView(this).apply {
-            text = "PAINEL EXCLUSIVO • USB 36AE:FE61"
-            textSize = 11f
-            letterSpacing = 0.10f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(0xFF72E6C1.toInt())
-            setPadding(0, 0, 0, 8)
+            text = "VISUALIZAÇÃO DO TECLADO"; textSize = 11f; letterSpacing = 0.12f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFFA8B5C8.toInt()); setPadding(2, 4, 0, 9)
+        })
+        addKeyboardPreview(root)
+        root.addView(Button(this).apply {
+            text = "CONECTAR / ATUALIZAR NS61"; setOnClickListener { refreshDevices() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 14; bottomMargin = 16 })
+        root.addView(TextView(this).apply {
+            text = "LIGHTING STUDIO"; textSize = 11f; letterSpacing = 0.14f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF71F5D0.toInt()); setPadding(2, 4, 0, 8)
         })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
-        scroll.addView(root)
-        setContentView(scroll)
+        scroll.addView(root); setContentView(scroll)
     }
+
+    private fun addKeyboardPreview(root: LinearLayout) {
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(10, 12, 10, 12)
+            setBackgroundColor(0xFF171E2B.toInt())
+        }
+        val rows = listOf(
+            listOf("ESC","1","2","3","4","5","6","7","8","9","0","-","=","⌫"),
+            listOf("TAB","Q","W","E","R","T","Y","U","I","O","P","[","]","\\"),
+            listOf("CAPS","A","S","D","F","G","H","J","K","L",";","'","↵"),
+            listOf("SHIFT","Z","X","C","V","B","N","M",",",".","/","SHIFT"),
+            listOf("CTRL","FN","WIN","ALT","SPACE","ALT","☰","CTRL")
+        )
+        rows.forEachIndexed { index, keys ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 2, 0, 2) }
+            keys.forEachIndexed { keyIndex, key ->
+                val weight = if (key == "SPACE") 4.2f else if (key.length > 3) 1.35f else 1f
+                val keyView = TextView(this).apply {
+                    text = key; textSize = if (key.length > 3) 8f else 9f
+                    gravity = android.view.Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if ((index + keyIndex) % 4 == 0) 0xFF71F5D0.toInt() else 0xFFDCE5F2.toInt())
+                    setBackgroundColor(0xFF293548.toInt()); setPadding(1, 10, 1, 10)
+                }
+                row.addView(keyView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply { setMargins(2, 2, 2, 2) })
+            }
+            shell.addView(row)
+        }
+        root.addView(shell, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 })
+        root.addView(TextView(this).apply {
+            text = "Prévia ilustrativa • controle individual por tecla depende da confirmação do mapa RGB do firmware."
+            textSize = 11f; setTextColor(0xFF8190A5.toInt()); setPadding(2, 0, 2, 8)
+        })
+    }
+
 
     private fun refreshDevices() {
         list.removeAllViews()
@@ -146,65 +156,25 @@ class MainActivity : Activity() {
 
     private fun addDeviceCard(device: UsbDevice) {
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 14, 16, 14)
-            setBackgroundColor(0xFF202635.toInt())
+            orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 14)
+            setBackgroundColor(0xFF151D2A.toInt())
         }
         card.addView(TextView(this).apply {
-            text = device.productName ?: "Produto não identificado"
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(0xFFFFFFFF.toInt())
+            text = "NEW SUNNY NS61  •  CONECTADO"; textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF71F5D0.toInt())
         })
-        val details = TextView(this).apply {
-            text = buildString {
-                appendLine(device.manufacturerName ?: "Fabricante não informado")
-                appendLine("VID: 0x${device.vendorId.hex4()}   PID: 0x${device.productId.hex4()}")
-                appendLine("ID Android: ${device.deviceId}   Caminho: ${device.deviceName}")
-                appendLine("Versão USB: ${device.version}")
-                appendLine("Classe: ${device.deviceClass}   Subclasse: ${device.deviceSubclass}   Protocolo: ${device.deviceProtocol}")
-                appendLine("Configurações: ${device.configurationCount}   Interfaces: ${device.interfaceCount}")
-                for (i in 0 until device.interfaceCount) {
-                    val intf = device.getInterface(i)
-                    appendLine("Interface $i: classe ${intf.interfaceClass}, subclasse ${intf.interfaceSubclass}, protocolo ${intf.interfaceProtocol}")
-                    for (e in 0 until intf.endpointCount) {
-                        val ep = intf.getEndpoint(e)
-                        val direction = if (ep.direction == UsbConstants.USB_DIR_IN) "IN" else "OUT"
-                        val type = when (ep.type) {
-                            UsbConstants.USB_ENDPOINT_XFER_CONTROL -> "CONTROLE"
-                            UsbConstants.USB_ENDPOINT_XFER_ISOC -> "ISÓCRONO"
-                            UsbConstants.USB_ENDPOINT_XFER_BULK -> "BULK"
-                            UsbConstants.USB_ENDPOINT_XFER_INT -> "INTERRUPÇÃO"
-                            else -> "?"
-                        }
-                        appendLine("  Endpoint $e: $direction / $type / endereço 0x${ep.address.hex2()} / pacote máx. ${ep.maxPacketSize}")
-                    }
-                }
-                appendLine("Permissão: ${if (usbManager.hasPermission(device)) "concedida" else "necessária"}")
-            }
-            textSize = 13f
-            setTextColor(0xFFD7DEEA.toInt())
-            setPadding(0, 8, 0, 10)
-        }
-        card.addView(details)
-
-        if (device.vendorId == 0x36AE && device.productId == 0xFE61) addRgbControls(device, card)
-
-        val permissionGranted = usbManager.hasPermission(device)
-        card.addView(Button(this).apply {
-            text = if (permissionGranted) "PERMISSÃO USB CONCEDIDA" else "SOLICITAR PERMISSÃO USB"
-            isEnabled = !permissionGranted
-            setOnClickListener { requestUsbPermission(device) }
+        card.addView(TextView(this).apply {
+            text = "SDCINNOVATION  •  USB 36AE:FE61  •  ${device.interfaceCount} interfaces HID"
+            textSize = 12f; setTextColor(0xFF9EACC0.toInt()); setPadding(0, 5, 0, 12)
         })
-        card.addView(Button(this).apply {
-            text = "LER DESCRITORES USB"
-            isEnabled = permissionGranted
-            setOnClickListener { readRawDescriptors(device, card) }
-        })
-        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 }
-        list.addView(card, params)
+        if (!usbManager.hasPermission(device)) {
+            card.addView(Button(this).apply {
+                text = "AUTORIZAR ACESSO AO TECLADO"; setOnClickListener { requestUsbPermission(device) }
+            })
+        } else addRgbControls(device, card)
+        list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 })
     }
+
 
     private fun readRawDescriptors(device: UsbDevice, card: LinearLayout) {
         val connection: UsbDeviceConnection? = usbManager.openDevice(device)
