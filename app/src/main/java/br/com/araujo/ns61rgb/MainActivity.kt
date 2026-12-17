@@ -777,14 +777,12 @@ class MainActivity : Activity() {
                 out.appendLine("  EP addr=0x%02X %s %s maxPacket=${ep.maxPacketSize} interval=${ep.interval}".format(ep.address, dir, type))
             }
         }
-        val requests = listOf(
+        val baseRequests = listOf(
             "GET_KEYBOARD_CONFIG 0x05" to byteArrayOf(0x06, 0x05),
             "GET_LIGHT 0x0A" to byteArrayOf(0x06, 0x0A),
-            "GET_KEY_RGB offset 0 0x13" to byteArrayOf(0x06, 0x13, 58, 0, 0),
-            "GET_MODE_DEFAULTS mode 5" to byteArrayOf(0x06, 0x16, 0, 0, 0, 1, 0, 5),
-            "GET_MODE_DEFAULTS mode 12" to byteArrayOf(0x06, 0x16, 0, 0, 0, 1, 0, 12)
+            "GET_KEY_RGB offset 0 0x13" to byteArrayOf(0x06, 0x13, 58, 0, 0)
         )
-        for ((label, bytes) in requests) {
+        for ((label, bytes) in baseRequests) {
             val command = ByteArray(64)
             bytes.copyInto(command)
             val (response, message) = vendorExchange(device, command)
@@ -792,11 +790,28 @@ class MainActivity : Activity() {
             out.appendLine(label)
             out.appendLine("TX: " + command.take(16).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) })
             out.appendLine("RX: " + (response?.take(24)?.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) } ?: "SEM RESPOSTA"))
+            if (label.startsWith("GET_LIGHT") && response != null && response.size > 7) {
+                out.appendLine("MODO ATUAL (byte 7): " + (response[7].toInt() and 0xFF))
+            }
             out.appendLine(message)
         }
         out.appendLine("")
-        out.appendLine("Modos 5 e 12 foram apenas consultados; nenhum foi ativado.")
-        out.appendLine("O PID 36AE:FE61 é reconhecido pela família SDCX, mas seu layout e modo custom não estão validados.")
+        out.appendLine("GET_MODE_DEFAULTS • VARREDURA SOMENTE LEITURA (0–20)")
+        for (modeValue in 0..20) {
+            val command = ByteArray(64)
+            command[0] = 0x06
+            command[1] = 0x16
+            command[5] = 0x01
+            command[7] = modeValue.toByte()
+            val (response, message) = vendorExchange(device, command)
+            out.appendLine("Modo $modeValue")
+            out.appendLine("TX: " + command.take(8).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) })
+            out.appendLine("RX: " + (response?.take(24)?.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) } ?: "SEM RESPOSTA"))
+            out.appendLine(message)
+        }
+        out.appendLine("")
+        out.appendLine("Todos os modos 0–20 foram apenas consultados; nenhum foi ativado.")
+        out.appendLine("O PID 36AE:FE61 é reconhecido no filtro USB da SDCX, mas o layout e os nomes/capacidades dos modos do NS61 não estão validados.")
         return out.toString()
     }
 
