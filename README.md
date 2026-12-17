@@ -2,11 +2,11 @@
 
 Aplicativo Android nativo para identificar e controlar a iluminação do teclado New Sunny NS61 conectado por USB, inclusive através de hubs USB e em aparelhos com Samsung DeX.
 
-## Estado atual — versão 1.2
+## Estado atual — versão 1.3
 
 O aplicativo identifica o teclado pelo VID:PID `36AE:FE61` e utiliza a interface HID proprietária 2 para consultar e alterar configurações RGB globais por relatórios de 64 bytes.
 
-A versão 1.2 corrige a renderização da prévia animada do arco-íris e adiciona uma animação demonstrativa para o modo Música quando o Android não fornece sinal ao recurso Visualizer. A prévia de efeitos é executada na tela do aplicativo; ela ainda não envia quadros RGB individuais ao teclado.
+A versão 1.3 adiciona um teste reversível de escrita RGB individual (com salvamento da tabela original e restauração da posição testada e do modo anterior). A versão 1.2 corrige a renderização da prévia animada do arco-íris e adiciona uma animação demonstrativa para o modo Música quando o Android não fornece sinal ao recurso Visualizer. A prévia de efeitos é executada na tela do aplicativo; ela ainda não envia quadros RGB individuais ao teclado.
 
 ## Controles e diagnósticos
 
