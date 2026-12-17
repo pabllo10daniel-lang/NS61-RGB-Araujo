@@ -60,44 +60,77 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(0xFF090D16.toInt())
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
-            setBackgroundColor(0xFF10131B.toInt())
+            setPadding(22, 26, 22, 28)
+            setBackgroundColor(0xFF090D16.toInt())
         }
         root.addView(TextView(this).apply {
-            text = "NS61 RGB ARAUJO"
-            textSize = 25f
-            setTextColor(0xFFFFFFFF.toInt())
+            text = "NS61"
+            textSize = 13f
+            letterSpacing = 0.22f
+            setTextColor(0xFF72E6C1.toInt())
             typeface = Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "Controle exclusivo New Sunny NS61 • 36AE:FE61"
-            textSize = 14f
-            setTextColor(0xFFADB7CC.toInt())
-            setPadding(0, 6, 0, 18)
-        })
-        status = TextView(this).apply {
-            text = "Procurando o teclado NS61..."
-            textSize = 14f
-            setTextColor(0xFF72E6C1.toInt())
-            setPadding(0, 12, 0, 12)
-        }
-        root.addView(status)
-        root.addView(Button(this).apply {
-            text = "LOCALIZAR TECLADO NS61"
-            setOnClickListener { refreshDevices() }
+            text = "RGB CONTROL"
+            textSize = 30f
+            letterSpacing = 0.04f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 2, 0, 0)
         })
         root.addView(TextView(this).apply {
-            text = "Painel dedicado ao NS61. Outros dispositivos USB conectados ao hub serão ignorados."
-            textSize = 13f
-            setTextColor(0xFFFFD58A.toInt())
-            setPadding(0, 12, 0, 18)
+            text = "Seu teclado. Sua iluminação. Seu estilo."
+            textSize = 14f
+            setTextColor(0xFF9AA8BD.toInt())
+            setPadding(0, 4, 0, 18)
+        })
+        val statusPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(0xFF151E2D.toInt())
+        }
+        statusPanel.addView(TextView(this).apply {
+            text = "DISPOSITIVO"
+            textSize = 11f
+            letterSpacing = 0.12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF8292AA.toInt())
+        })
+        status = TextView(this).apply {
+            text = "Procurando o New Sunny NS61..."
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF72E6C1.toInt())
+            setPadding(0, 7, 0, 0)
+        }
+        statusPanel.addView(status)
+        root.addView(statusPanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 12 })
+        root.addView(Button(this).apply {
+            text = "CONECTAR / ATUALIZAR TECLADO"
+            setOnClickListener { refreshDevices() }
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 18 })
+        root.addView(TextView(this).apply {
+            text = "PAINEL EXCLUSIVO • USB 36AE:FE61"
+            textSize = 11f
+            letterSpacing = 0.10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF72E6C1.toInt())
+            setPadding(0, 0, 0, 8)
         })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        root.addView(list)
+        scroll.addView(root)
+        setContentView(scroll)
     }
 
     private fun refreshDevices() {
