@@ -391,6 +391,20 @@ class MainActivity : Activity() {
         fun applyConfig() {
             feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value)
         }
+        fun applyModeDefaults(modeValue: Int) {
+            val result = applyModeDefaults(device, modeValue)
+            val cfg = result.first
+            if (cfg == null) feedback.text = result.second
+            else {
+                mode = modeValue
+                brightness = cfg[3].coerceIn(0, 4)
+                speed = cfg[4].coerceIn(0, 4)
+                hue = cfg[8]
+                saturation = cfg[9]
+                value = cfg[10]
+                feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value)
+            }
+        }
         panel.addView(Button(this).apply {
             text = "LER CONFIGURAÇÃO RGB ATUAL"
             setOnClickListener {
@@ -421,7 +435,7 @@ class MainActivity : Activity() {
             pair.forEach { (label, modeValue) ->
                 row.addView(Button(this).apply {
                     text = label
-                    setOnClickListener { mode = modeValue; applyConfig() }
+                    setOnClickListener { applyModeDefaults(modeValue) }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }
             panel.addView(row)
@@ -520,6 +534,23 @@ class MainActivity : Activity() {
         } finally {
             connection.close()
         }
+    }
+
+
+    private fun applyModeDefaults(device: UsbDevice, mode: Int): Pair<IntArray?, String> {
+        val command = ByteArray(64)
+        command[0] = 0x06
+        command[1] = 0x16
+        command[4] = 0x01
+        command[6] = mode.coerceIn(0, 5).toByte()
+        val (response, message) = vendorExchange(device, command)
+        if (response == null) return null to message
+        if (response.size < 16 || (response[0].toInt() and 0xFF) != 0xAA) {
+            return null to "O firmware não retornou os padrões do modo solicitado."
+        }
+        val cfg = IntArray(11) { response.getOrElse(5 + it) { 0 }.toInt() and 0xFF }
+        cfg[2] = mode.coerceIn(0, 5)
+        return cfg to "Padrões do modo consultados no firmware."
     }
 
     private fun readLightConfig(device: UsbDevice): Pair<IntArray?, String> {
