@@ -188,7 +188,29 @@ class MainActivity : Activity() {
                 setTextIsSelectable(true)
             }
             card.addView(descriptorText)
-            status.text = "Descritores lidos. Copie os dados e envie para análise."
+            card.addView(Button(this).apply {
+                text = "COMPARTILHAR DADOS USB"
+                isEnabled = hex.isNotBlank()
+                setOnClickListener {
+                    val report = buildString {
+                        appendLine("NS61 RGB ARAUJO — RELATÓRIO USB")
+                        appendLine("Produto: ${device.productName ?: "não identificado"}")
+                        appendLine("Fabricante: ${device.manufacturerName ?: "não informado"}")
+                        appendLine("VID: 0x${device.vendorId.hex4()}  PID: 0x${device.productId.hex4()}")
+                        appendLine("Caminho: ${device.deviceName}")
+                        appendLine("Interfaces: ${device.interfaceCount}")
+                        appendLine("Descritores brutos:")
+                        appendLine(hex)
+                    }
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Relatório USB do NS61")
+                        putExtra(Intent.EXTRA_TEXT, report)
+                    }
+                    startActivity(Intent.createChooser(send, "Enviar diagnóstico USB"))
+                }
+            })
+            status.text = "Descritores lidos. Use COMPARTILHAR DADOS USB para enviar o relatório."
         } catch (e: Exception) {
             status.text = "Falha ao ler descritores: ${e.message ?: "erro desconhecido"}"
         } finally {
