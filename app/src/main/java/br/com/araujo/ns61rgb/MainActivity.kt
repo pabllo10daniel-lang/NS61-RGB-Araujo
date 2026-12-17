@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -153,6 +154,8 @@ class MainActivity : Activity() {
             setPadding(0, 8, 0, 10)
         }
         card.addView(details)
+
+        if (device.vendorId == 0x36AE && device.productId == 0xFE61) addRgbControls(device, card)
 
         val permissionGranted = usbManager.hasPermission(device)
         card.addView(Button(this).apply {
@@ -351,6 +354,201 @@ class MainActivity : Activity() {
             offset += length
         }
         return result.distinct()
+    }
+
+
+    private fun addRgbControls(device: UsbDevice, card: LinearLayout) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(0xFF172B35.toInt())
+        }
+        panel.addView(TextView(this).apply {
+            text = "CONTROLE RGB • INTERFACE 2"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF72E6C1.toInt())
+        })
+        panel.addView(TextView(this).apply {
+            text = "Protocolo SDCX / SDINNOVATION • relatórios HID de 64 bytes"
+            textSize = 12f
+            setTextColor(0xFFD7DEEA.toInt())
+            setPadding(0, 4, 0, 10)
+        })
+        val feedback = TextView(this).apply {
+            text = "Consulte a configuração antes de aplicar alterações."
+            textSize = 13f
+            setTextColor(0xFFFFD58A.toInt())
+            setPadding(0, 4, 0, 8)
+        }
+        panel.addView(feedback)
+        var mode = 1
+        var brightness = 4
+        var speed = 2
+        var hue = 190
+        var saturation = 220
+        var value = 255
+        fun applyConfig() {
+            feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value)
+        }
+        panel.addView(Button(this).apply {
+            text = "LER CONFIGURAÇÃO RGB ATUAL"
+            setOnClickListener {
+                val result = readLightConfig(device)
+                val cfg = result.first
+                if (cfg == null) feedback.text = result.second
+                else {
+                    mode = cfg[2]
+                    brightness = cfg[3].coerceIn(0, 4)
+                    speed = cfg[4].coerceIn(0, 4)
+                    hue = cfg[8]
+                    saturation = cfg[9]
+                    value = cfg[10]
+                    feedback.text = "Leitura concluída • modo $mode • brilho $brightness/4 • velocidade $speed/4 • HSV($hue,$saturation,$value)"
+                }
+            }
+        })
+        panel.addView(TextView(this).apply {
+            text = "EFEITO DE ILUMINAÇÃO"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 12, 0, 4)
+        })
+        val modes = listOf("Desligado" to 0, "Fixo" to 1, "Respiração" to 2, "Ao pressionar" to 3, "Maré" to 4, "Personalizado" to 5)
+        modes.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { (label, modeValue) ->
+                row.addView(Button(this).apply {
+                    text = label
+                    setOnClickListener { mode = modeValue; applyConfig() }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            panel.addView(row)
+        }
+        fun addSlider(label: String, initial: Int, onValue: (Int) -> Unit) {
+            panel.addView(TextView(this).apply {
+                text = label
+                textSize = 13f
+                setTextColor(0xFFD7DEEA.toInt())
+                setPadding(0, 8, 0, 0)
+            })
+            panel.addView(SeekBar(this).apply {
+                max = 4
+                progress = initial
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {}
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) { onValue(seekBar?.progress ?: initial) }
+                })
+            })
+        }
+        addSlider("Brilho (0–4)", brightness) { brightness = it; applyConfig() }
+        addSlider("Velocidade (0–4)", speed) { speed = it; applyConfig() }
+        panel.addView(TextView(this).apply {
+            text = "CORES"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 12, 0, 4)
+        })
+        val colors = listOf(
+            "Vermelho" to Triple(0, 255, 255), "Laranja" to Triple(22, 255, 255),
+            "Amarelo" to Triple(42, 255, 255), "Verde" to Triple(85, 255, 255),
+            "Ciano" to Triple(128, 255, 255), "Azul" to Triple(160, 255, 255),
+            "Roxo" to Triple(190, 255, 255), "Rosa" to Triple(225, 190, 255),
+            "Branco" to Triple(0, 0, 255)
+        )
+        colors.chunked(3).forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            group.forEach { (name, hsv) ->
+                row.addView(Button(this).apply {
+                    text = name
+                    setOnClickListener {
+                        hue = hsv.first; saturation = hsv.second; value = hsv.third
+                        if (mode == 0) mode = 1
+                        applyConfig()
+                    }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            panel.addView(row)
+        }
+        panel.addView(Button(this).apply {
+            text = "APLICAR COR / CONFIGURAÇÃO"
+            setOnClickListener { applyConfig() }
+        })
+        card.addView(panel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 14 })
+    }
+
+    private fun findVendorEndpoints(device: UsbDevice): Triple<android.hardware.usb.UsbInterface, android.hardware.usb.UsbEndpoint, android.hardware.usb.UsbEndpoint>? {
+        val intf = (0 until device.interfaceCount).map { device.getInterface(it) }
+            .firstOrNull { it.id == 2 && it.interfaceClass == UsbConstants.USB_CLASS_HID } ?: return null
+        val input = (0 until intf.endpointCount).map { intf.getEndpoint(it) }
+            .firstOrNull { it.direction == UsbConstants.USB_DIR_IN && it.maxPacketSize >= 64 } ?: return null
+        val output = (0 until intf.endpointCount).map { intf.getEndpoint(it) }
+            .firstOrNull { it.direction == UsbConstants.USB_DIR_OUT && it.maxPacketSize >= 64 } ?: return null
+        return Triple(intf, input, output)
+    }
+
+    private fun vendorExchange(device: UsbDevice, command: ByteArray): Pair<ByteArray?, String> {
+        val endpoints = findVendorEndpoints(device) ?: return null to "Interface RGB 2 ou endpoints de 64 bytes não encontrados."
+        val connection = usbManager.openDevice(device) ?: return null to "Não foi possível abrir o teclado. Verifique a permissão USB."
+        try {
+            if (!connection.claimInterface(endpoints.first, true)) return null to "O Android não conseguiu reservar a interface RGB."
+            try {
+                val packet = ByteArray(64)
+                command.copyInto(packet, endIndex = minOf(command.size, packet.size))
+                val sent = connection.bulkTransfer(endpoints.third, packet, packet.size, 1200)
+                if (sent != 64) return null to "Falha ao enviar relatório RGB (retorno $sent)."
+                repeat(3) {
+                    val response = ByteArray(64)
+                    val count = connection.bulkTransfer(endpoints.second, response, response.size, 900)
+                    if (count > 0) {
+                        val data = response.copyOf(count)
+                        if (count >= 2 && (data[0].toInt() and 0xFF) == 0xAA && (data[1].toInt() and 0xFF) == 0xFA) return@repeat
+                        return data to "Comunicação USB concluída."
+                    }
+                }
+                return null to "O comando foi enviado, mas o teclado não respondeu no tempo limite."
+            } finally {
+                connection.releaseInterface(endpoints.first)
+            }
+        } catch (e: Exception) {
+            return null to "Erro na comunicação RGB: \${e.message ?: "desconhecido"}"
+        } finally {
+            connection.close()
+        }
+    }
+
+    private fun readLightConfig(device: UsbDevice): Pair<IntArray?, String> {
+        val command = ByteArray(64)
+        command[0] = 0x06; command[1] = 0x0A
+        val (response, message) = vendorExchange(device, command)
+        if (response == null) return null to message
+        if (response.size < 16 || (response[0].toInt() and 0xFF) != 0xAA) {
+            return null to "Resposta fora do formato esperado: " + response.take(12).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+        }
+        val cfg = IntArray(11) { response.getOrElse(5 + it) { 0 }.toInt() and 0xFF }
+        return cfg to "Configuração RGB lida."
+    }
+
+    private fun writeLightConfig(device: UsbDevice, mode: Int, brightness: Int, speed: Int, hue: Int, saturation: Int, value: Int): String {
+        val packet = ByteArray(64)
+        packet[0] = 0x06; packet[1] = 0x0B; packet[2] = 0x0B
+        packet[5] = 0x01; packet[6] = 0x00
+        packet[7] = mode.coerceIn(0, 5).toByte()
+        packet[8] = brightness.coerceIn(0, 4).toByte()
+        packet[9] = speed.coerceIn(0, 4).toByte()
+        packet[10] = 0x00
+        packet[11] = if (mode == 0) 0x00 else 0x01
+        packet[12] = 0x00
+        packet[13] = hue.coerceIn(0, 255).toByte()
+        packet[14] = saturation.coerceIn(0, 255).toByte()
+        packet[15] = value.coerceIn(0, 255).toByte()
+        val (response, message) = vendorExchange(device, packet)
+        return if (response != null) "Comando RGB enviado. Resposta do teclado recebida." else message
     }
 
     private fun requestUsbPermission(device: UsbDevice) {
