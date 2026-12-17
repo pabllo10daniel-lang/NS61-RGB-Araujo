@@ -1,0 +1,67 @@
+# NS61 protocol investigation
+
+Date: 2026-12-17
+Device: New Sunny NS61 / SDCINNOVATION
+USB ID: 36AE:FE61
+
+## Confirmed on the user's physical keyboard
+
+The USB device exposes three interfaces:
+
+- Interface 0: HID boot keyboard, interrupt IN endpoint 0x81, 8-byte max packet.
+- Interface 1: HID boot keyboard/consumer interface, interrupt IN endpoint 0x82, 16-byte max packet.
+- Interface 2: vendor configuration channel candidate, interrupt IN 0x83 and interrupt OUT 0x03, both 64-byte max packet.
+
+The app successfully exchanged vendor reports on interface 2. The following commands returned matching response headers:
+
+- 0x05 GET_KEYBOARD_CONFIG
+- 0x0A GET_LIGHT
+- 0x13 GET_KEY_RGB
+- 0x16 GET_MODE_DEFAULTS for mode 5 and mode 12
+
+The latest GET_LIGHT response was:
+
+```
+AA 0A 0B 00 00 01 00 0B 04 02 03 01 08 FF FF 3C ...
+```
+
+According to the SDCX protocol response layout, the current mode byte is response offset 7, which is 0x0B (11). The user's prior reversible test restored the original mode, so this is consistent with the keyboard having returned to its previous global lighting mode.
+
+GET_MODE_DEFAULTS mode 5 returned a valid-looking defaults block. Mode 12 also returned a response. Querying defaults does not prove either mode is implemented as custom on this particular keyboard.
+
+## Upstream protocol research
+
+The independent `parsaj-dev/sdcx-keypad` project documents the SDCX/SDINNOVATION HID protocol, reverse-engineered from the vendor WebHID configurator:
+
+- https://github.com/parsaj-dev/sdcx-keypad
+- https://github.com/parsaj-dev/sdcx-keypad/blob/master/docs/PROTOCOL.md
+- https://github.com/parsaj-dev/sdcx-keypad/blob/master/docs/DEVICES.md
+
+The protocol document specifies:
+
+- Interface 2 is the vendor configuration channel on the verified reference device.
+- Reports are 64 bytes, report ID 0.
+- GET_KEY_RGB is sub-command 0x13; RGB bytes begin at response offset 8.
+- Bulk per-key RGB write is sub-command 0x12 with a 59-byte command payload length and data beginning at wire offset 8; 56 data bytes are sent per chunk, and every chunk must be acknowledged before the next.
+- Single-key RGB write is sub-command 0x14 with payload length 3, little-endian byte offset `key_index * 3`, and RGB at wire offsets 8–10. This single-key command does not provide a read-back response.
+- On the reference HCY-K006, mode 5 is Custom and hands per-key colour control to the host. This is not proof that the NS61 uses the same mode mapping.
+
+The upstream project lists 36AE:FE61 as a recognised USB ID, but explicitly classifies it as an unverified layout. It states that only three devices have hardware-verified layouts and that full keyboards on this protocol do not yet have a verified layout. The project intentionally refuses per-key operations when the layout is unknown.
+
+## What the previous app tests establish
+
+- The Android app can communicate with the vendor interface and read global lighting state and the per-key RGB table.
+- The v1.4 per-key bulk test used sub-command 0x12 with length 0x06 for a three-byte write. This does not match the upstream documented bulk format (length 59 / 56-byte chunk framing). Its ACK must not be interpreted as proof that RGB bytes were stored.
+- The earlier v1.3 test used the documented single-key sub-command 0x14, but no physical key lit during the user's test. Since 0x14 has no ACK, that test did not establish whether the firmware accepted the write.
+- The user's read-only RGB table contains 61 addressable RGB slots, but the slot-to-physical-key mapping remains unknown. A table size alone is not a key-layout description.
+
+## Safe next investigation
+
+1. Do not send arbitrary command IDs, bootloader commands, factory reset, or firmware update commands.
+2. Keep diagnostics read-only until a model-specific capability/layout description or a reliable vendor configurator trace is available.
+3. If another controlled write test is performed, use only the documented 0x14 single-key command, verify the mode state before it, read back the same RGB offset afterward, and restore the original bytes. Do not treat a transport-level send success or unrelated response as a write ACK.
+4. Obtain the exact NS61 layout and mode capability data from the vendor WebHID configurator or a real USB trace from the official configurator. The upstream reference layout for a six-key macropad must not be reused for a 61-key keyboard.
+
+## Current conclusion
+
+Transport and read-only command handling are working. The remaining blocker is not USB discovery: it is the missing NS61-specific lighting capability/layout confirmation and the lack of evidence that per-key writes are accepted by this firmware. Physical RGB effects must remain marked as unverified until a write/read-back test and physical key mapping both succeed.
