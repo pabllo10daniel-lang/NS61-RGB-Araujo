@@ -81,3 +81,34 @@ Consequently, mode 12 is a hypothesis worth validating against the official conf
 ## Next evidence to obtain
 
 The most decisive external evidence is the official SDCX WebHID configurator's per-device configuration after it identifies this exact keyboard. A capture should include the model/profile metadata and the sequence used when the user selects its Custom/per-key colour mode. If the official site offers a matching device profile, capture only the configuration traffic for that operation; do not capture or replay firmware-update or bootloader traffic. The app should then mirror the exact mode identifier and transaction framing, and verify the RGB table by read-back before any animation engine is enabled.
+
+
+## Follow-up: full read-only mode scan from the NS61 (v1.6)
+
+The user ran the v1.6 diagnostic on the physical keyboard. All 21 GET_MODE_DEFAULTS queries (0–20) returned matching 0xAA/0x16 response headers. No mode was activated during this scan.
+
+Observed parameter bytes (response offsets 8–15):
+
+| Mode | Bytes 8–15 |
+|---:|---|
+| 0 | 00 00 00 00 01 00 00 00 |
+| 1 | 03 00 00 00 08 16 FF BF |
+| 2 | 00 00 00 01 FF 00 FF 00 |
+| 3 | 01 04 00 01 FF 16 FF 3F |
+| 4 | 04 00 00 00 08 00 FF BF |
+| 5 | 03 00 00 01 01 FF BF 00 |
+| 6–8 | 04 02 03 00 08 FF FF 3C |
+| 9 | 04 02 03 01 04 FF FF 3C |
+| 10–16 | 04 02 03 00 08 FF FF 3C |
+| 17 | 88 03 10 00 56 20 C2 B1 |
+| 18 | D0 C4 44 00 C6 8E 2B 72 |
+| 19 | 04 50 8A 00 99 B5 21 86 |
+| 20 | 0D 5F DD 00 DF 03 9F 1A |
+
+Interpretation is intentionally limited: modes 6–8 and 10–16 return identical defaults, while 9 differs in two parameter bytes. Modes 17–20 return distinct opaque values; without the vendor's schema, these must not be decoded as names, colors, or capabilities. The scan confirms that the firmware accepts queries for IDs 0–20; it does not confirm that all are selectable lighting effects.
+
+The current GET_LIGHT state remains mode 11. The GET_KEY_RGB table response reports a 0x3A (58-byte) payload and begins with repeated RGB data at the shown offsets; this is not sufficient to infer physical key order or prove write support.
+
+### Updated next step
+
+Do not activate any scanned IDs based only on these defaults. Obtain the official SDCX WebHID profile/transaction for the exact 36AE:FE61 device, or compare GET_LIGHT and GET_KEY_RGB before and after a single reversible change made through the official configurator. Keep arbitrary per-key writes disabled until the model-specific key index map and Custom-mode transition are established.
