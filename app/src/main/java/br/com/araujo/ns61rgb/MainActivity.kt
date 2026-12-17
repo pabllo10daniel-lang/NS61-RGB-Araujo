@@ -450,6 +450,16 @@ class MainActivity : Activity() {
                 }.start()
             }
         })
+        panel.addView(Button(this).apply {
+            text = "DIAGNÓSTICO • TABELA RGB INDIVIDUAL (SOMENTE LEITURA)"
+            setOnClickListener {
+                feedback.text = "Lendo a tabela de cores individuais do controlador..."
+                Thread {
+                    val result = readPerKeyColorTable(device)
+                    runOnUiThread { feedback.text = result }
+                }.start()
+            }
+        })
         panel.addView(TextView(this).apply {
             text = "EFEITO DE ILUMINAÇÃO"
             textSize = 13f
@@ -599,6 +609,44 @@ class MainActivity : Activity() {
                 found.joinToString("\n") +
                 "\n\nConsulta somente leitura. Nenhuma configuração foi alterada."
         }
+    }
+
+    // Lê a memória RGB por tecla sem gravar nada. O mapa físico do NS61
+    // ainda não está confirmado; esta sondagem serve apenas para verificar
+    // se o firmware responde ao canal de cores individuais.
+    private fun readPerKeyColorTable(device: UsbDevice): String {
+        val bytes = mutableListOf<Int>()
+        val chunkSize = 56
+        val expectedBytes = 61 * 3
+        var offset = 0
+        while (offset < expectedBytes) {
+            val command = ByteArray(64)
+            command[0] = 0x06
+            command[1] = 0x13
+            command[2] = 58
+            command[3] = (offset and 0xFF).toByte()
+            command[4] = ((offset shr 8) and 0xFF).toByte()
+            val (response, message) = vendorExchange(device, command)
+            if (response == null) {
+                return "A leitura individual não foi confirmada no deslocamento $offset: $message. Nenhuma cor foi alterada."
+            }
+            if (response.size < 8 || (response[0].toInt() and 0xFF) != 0xAA) {
+                return "O controlador respondeu em formato inesperado à leitura individual. Nenhuma cor foi alterada."
+            }
+            val take = minOf(chunkSize, expectedBytes - offset, response.size - 8)
+            if (take <= 0) {
+                return "Resposta sem dados RGB no deslocamento $offset. Nenhuma cor foi alterada."
+            }
+            for (i in 0 until take) bytes.add(response[8 + i].toInt() and 0xFF)
+            offset += take
+        }
+        if (bytes.size != expectedBytes) {
+            return "Leitura parcial: ${bytes.size} de $expectedBytes bytes. Nenhuma cor foi alterada."
+        }
+        val colors = bytes.chunked(3)
+        val nonBlack = colors.count { it.size == 3 && (it[0] != 0 || it[1] != 0 || it[2] != 0) }
+        val unique = colors.map { it.joinToString(",") }.distinct().size
+        return "Resposta RGB individual recebida: ${colors.size} posições, $nonBlack com cor diferente de preto e $unique combinações distintas. Isso confirma apenas a leitura da tabela; ainda não confirma quais posições correspondem às 61 teclas físicas. Nenhuma configuração foi gravada."
     }
 
     private fun applyModeDefaults(device: UsbDevice, mode: Int): Pair<IntArray?, String> {
