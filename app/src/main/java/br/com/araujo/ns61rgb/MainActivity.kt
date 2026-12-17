@@ -392,7 +392,7 @@ class MainActivity : Activity() {
             feedback.text = writeLightConfig(device, mode, brightness, speed, hue, saturation, value)
         }
         fun applyModeDefaults(modeValue: Int) {
-            val result = applyModeDefaults(device, modeValue)
+            val result = this@MainActivity.applyModeDefaults(device, modeValue)
             val cfg = result.first
             if (cfg == null) feedback.text = result.second
             else {
