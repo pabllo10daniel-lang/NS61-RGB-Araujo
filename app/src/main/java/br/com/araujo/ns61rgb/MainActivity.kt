@@ -241,21 +241,41 @@ class MainActivity : Activity() {
             val reports = mutableListOf<Pair<Int, String>>()
             val failures = mutableListOf<String>()
             for ((interfaceNumber, length) in lengths) {
-                val buffer = ByteArray(length)
-                val received = connection.controlTransfer(
-                    UsbConstants.USB_DIR_IN or UsbConstants.USB_TYPE_STANDARD or 0x01,
-                    0x06,
-                    0x2200,
-                    interfaceNumber,
-                    buffer,
-                    length,
-                    3000
-                )
-                if (received > 0) {
-                    val hex = buffer.take(received).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
-                    reports.add(interfaceNumber to hex)
-                } else {
-                    failures.add("Interface $interfaceNumber: leitura não retornou dados (código $received).")
+                val usbInterface = (0 until device.interfaceCount)
+                    .map { device.getInterface(it) }
+                    .firstOrNull { it.id == interfaceNumber }
+                if (usbInterface == null) {
+                    failures.add("Interface $interfaceNumber: interface não encontrada na API USB do Android.")
+                    continue
+                }
+
+                // Alguns controladores HID só respondem ao GET_DESCRIPTOR depois
+                // que a interface correspondente foi reivindicada pelo app.
+                val claimed = connection.claimInterface(usbInterface, true)
+                if (!claimed) {
+                    failures.add("Interface $interfaceNumber: Android não conseguiu reivindicar a interface.")
+                    continue
+                }
+
+                try {
+                    val buffer = ByteArray(length)
+                    val received = connection.controlTransfer(
+                        UsbConstants.USB_DIR_IN or UsbConstants.USB_TYPE_STANDARD or 0x01,
+                        0x06,       // GET_DESCRIPTOR
+                        0x2200,     // HID Report Descriptor (0x22), índice 0
+                        interfaceNumber,
+                        buffer,
+                        length,
+                        5000
+                    )
+                    if (received > 0) {
+                        val hex = buffer.take(received).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+                        reports.add(interfaceNumber to hex)
+                    } else {
+                        failures.add("Interface $interfaceNumber: GET_DESCRIPTOR retornou $received após claimInterface (comprimento solicitado: $length).")
+                    }
+                } finally {
+                    connection.releaseInterface(usbInterface)
                 }
             }
             val reportText = buildString {
@@ -263,6 +283,7 @@ class MainActivity : Activity() {
                 appendLine("Produto: ${device.productName ?: "não identificado"}")
                 appendLine("Fabricante: ${device.manufacturerName ?: "não informado"}")
                 appendLine("VID: 0x${device.vendorId.hex4()}  PID: 0x${device.productId.hex4()}")
+                appendLine("Método: GET_DESCRIPTOR HID com claimInterface")
                 for ((interfaceNumber, hex) in reports) {
                     appendLine()
                     appendLine("INTERFACE $interfaceNumber")
