@@ -530,7 +530,7 @@ class MainActivity : Activity() {
                 connection.releaseInterface(endpoints.first)
             }
         } catch (e: Exception) {
-            return null to "Erro na comunicação RGB: \${e.message ?: "desconhecido"}"
+            return null to "Erro na comunicação RGB: ${e.message ?: "desconhecido"}"
         } finally {
             connection.close()
         }
