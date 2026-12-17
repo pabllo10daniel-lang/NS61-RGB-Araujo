@@ -175,6 +175,13 @@ class EffectPreviewView(context: Context) : View(context) {
         val sat = 0.92f
         val value: Float
         when (name) {
+            "Arco-íris" -> {
+                // Reduz a fase antes de somar a posição horizontal para preservar
+                // a variação de matiz entre teclas mesmo com o relógio absoluto.
+                val shift = ((time * 48.0) % 360.0).toFloat()
+                hue = (x * 360f + shift) % 360f
+                value = (0.72 + 0.28 * (0.5 + 0.5 * sin(time * 2.0 + x * 8.0))).toFloat()
+            }
             "Ondas" -> {
                 hue = ((x * 360f + (sin(phase - y * 4.0) * 55.0)) % 360.0).toFloat()
                 value = (0.35 + 0.65 * (0.5 + 0.5 * sin(phase * 1.4 - x * 8.0))).toFloat()
@@ -214,9 +221,15 @@ class EffectPreviewView(context: Context) : View(context) {
                 value = (0.28 + 0.72 * (0.5 + 0.5 * sin(time * 1.8 + x * 7 - y * 4))).toFloat()
             }
             "Música" -> {
-                hue = (185f + x * 155f + audioLevel * 70f) % 360f
-                val band = audioBands[(x * audioBands.size).toInt().coerceIn(0, audioBands.lastIndex)]
-                val bar = (band * 0.95f + audioLevel * 0.25f).coerceIn(0f, 1f)
+                // Sem captura permitida pelo Android, mostra uma demonstracao animada,
+                // sem fingir que ela esta reagindo ao som real.
+                val hasAudio = audioLevel > 0.025f || audioBands.any { it > 0.025f }
+                val bandIndex = (x * audioBands.size).toInt().coerceIn(0, audioBands.lastIndex)
+                val demo = (0.5 + 0.5 * sin(time * 5.0 + x * 11.0 + y * 3.0)).toFloat()
+                val band = if (hasAudio) audioBands[bandIndex] else demo
+                val level = if (hasAudio) audioLevel else demo * 0.65f
+                hue = (185f + x * 155f + level * 70f) % 360f
+                val bar = (band * 0.95f + level * 0.25f).coerceIn(0f, 1f)
                 value = if ((1f - y) < bar) (0.25f + bar * 0.75f).coerceIn(0f, 1f) else 0.08f
             }
             "Ondulação" -> {
