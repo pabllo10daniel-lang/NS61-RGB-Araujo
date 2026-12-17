@@ -608,14 +608,15 @@ class MainActivity : Activity() {
                         var restoreOk = true
                         if (activeTestIndex >= 0) {
                             val p = activeTestIndex * 3
-                            restoreOk = writeSingleKeyColor(device, activeTestIndex,
+                            restoreOk = writePerKeyColorBulkVerified(device, activeTestIndex,
                                 saved[p].toInt() and 0xFF, saved[p + 1].toInt() and 0xFF, saved[p + 2].toInt() and 0xFF).first
                         }
-                        val result = if (restoreOk) writeSingleKeyColor(device, nextIndex, 255, 24, 24) else false to "Falha ao restaurar a posição anterior."
+                        val result = if (restoreOk) writePerKeyColorBulkVerified(device, nextIndex, 255, 24, 24)
+                            else false to "Falha ao restaurar a posição anterior; teste interrompido."
                         runOnUiThread {
                             if (result.first) {
                                 activeTestIndex = nextIndex
-                                ledTestStatus.text = "Índice $nextIndex enviado em vermelho. Observe qual tecla física acendeu."
+                                ledTestStatus.text = "Índice $nextIndex gravado e confirmado pela releitura da tabela. Observe a tecla física."
                             } else ledTestStatus.text = result.second
                         }
                     }.start()
@@ -635,7 +636,7 @@ class MainActivity : Activity() {
                         var ok = true
                         if (activeTestIndex >= 0) {
                             val p = activeTestIndex * 3
-                            ok = writeSingleKeyColor(device, activeTestIndex,
+                            ok = writePerKeyColorBulkVerified(device, activeTestIndex,
                                 saved[p].toInt() and 0xFF, saved[p + 1].toInt() and 0xFF, saved[p + 2].toInt() and 0xFF).first
                         }
                         val brightness0 = cfg[3].coerceIn(0, 4)
@@ -870,6 +871,37 @@ class MainActivity : Activity() {
             offset += take
         }
         return output to "Tabela RGB original salva em memória."
+    }
+
+    // Grava uma cor pelo comando em bloco 0x12, que possui ACK.
+    // Em seguida relê a tabela 0x13 para confirmar que o firmware armazenou os 3 bytes.
+    // Isso é mais conclusivo que o comando 0x14, que não fornece confirmação.
+    private fun writePerKeyColorBulkVerified(device: UsbDevice, index: Int, red: Int, green: Int, blue: Int): Pair<Boolean, String> {
+        if (index !in 0..60) return false to "Índice fora do intervalo 0–60."
+        val command = ByteArray(64)
+        command[0] = 0x06
+        command[1] = 0x12
+        command[2] = 0x06
+        val offset = index * 3
+        command[3] = (offset and 0xFF).toByte()
+        command[4] = ((offset shr 8) and 0xFF).toByte()
+        command[8] = red.coerceIn(0, 255).toByte()
+        command[9] = green.coerceIn(0, 255).toByte()
+        command[10] = blue.coerceIn(0, 255).toByte()
+        val (ack, message) = vendorExchange(device, command)
+        if (ack == null) return false to "Gravação em bloco não confirmada: $message"
+        if (ack.size < 2 || (ack[0].toInt() and 0xFF) != 0xAA || (ack[1].toInt() and 0xFF) != 0x12) {
+            val hex = ack.take(8).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+            return false to "Resposta inesperada ao gravar RGB (ACK: $hex)."
+        }
+        val (table, readMessage) = readPerKeyColorTableBytes(device)
+        if (table == null) return false to "O firmware respondeu à gravação, mas não foi possível reler a tabela: $readMessage"
+        val p = offset
+        val matches = (table[p].toInt() and 0xFF) == red.coerceIn(0, 255) &&
+            (table[p + 1].toInt() and 0xFF) == green.coerceIn(0, 255) &&
+            (table[p + 2].toInt() and 0xFF) == blue.coerceIn(0, 255)
+        return if (matches) true to "Firmware confirmou a gravação e a releitura do índice $index."
+            else false to "O comando recebeu resposta, mas a releitura do índice $index não contém a cor enviada."
     }
 
     // O comando 06 14 escreve uma única cor e, conforme o protocolo SDCX,
