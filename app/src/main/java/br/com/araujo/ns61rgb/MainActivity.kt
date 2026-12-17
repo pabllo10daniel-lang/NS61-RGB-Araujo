@@ -1,6 +1,8 @@
 package br.com.araujo.ns61rgb
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -26,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
     private val permissionAction = "br.com.araujo.ns61rgb.USB_PERMISSION"
+    private var effectPreviewView: EffectPreviewView? = null
+    private var effectFeedback: TextView? = null
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -397,6 +401,62 @@ class MainActivity : Activity() {
             setPadding(0, 4, 0, 8)
         }
         panel.addView(feedback)
+        effectFeedback = feedback
+
+        panel.addView(TextView(this).apply {
+            text = "LIGHTING EFFECTS LAB"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF72E6C1.toInt())
+            setPadding(0, 14, 0, 6)
+        })
+        val effectPreview = EffectPreviewView(this)
+        effectPreviewView = effectPreview
+        panel.addView(effectPreview, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 220
+        ).apply { bottomMargin = 8 })
+        panel.addView(TextView(this).apply {
+            text = "Prévia animada no aplicativo. O envio desses quadros aos LEDs físicos depende da confirmação do modo personalizado e do mapa das 61 posições do NS61."
+            textSize = 11f
+            setTextColor(0xFF9EACC0.toInt())
+            setPadding(0, 2, 0, 8)
+        })
+        val previewEffects = listOf("Arco-íris", "Ondas", "Coração", "Raios", "Fogo", "Espectro", "Pulso", "Aurora", "Música", "Ondulação")
+        previewEffects.chunked(3).forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            group.forEach { name ->
+                row.addView(Button(this).apply {
+                    text = name
+                    setOnClickListener { effectPreview.setEffect(name) }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            while (row.childCount < 3) row.addView(TextView(this), LinearLayout.LayoutParams(0, 1, 1f))
+            panel.addView(row)
+        }
+        val audioButton = Button(this).apply {
+            text = "SINCRONIZAR PRÉVIA COM ÁUDIO DO CELULAR"
+            setOnClickListener {
+                if (effectPreview.getAudioStatus() == "Captura de áudio ativa") {
+                    effectPreview.stopAudioCapture()
+                    text = "SINCRONIZAR PRÉVIA COM ÁUDIO DO CELULAR"
+                    feedback.text = "Captura de áudio desligada."
+                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    val started = effectPreview.startAudioCapture()
+                    text = if (started) "DESATIVAR SINCRONIZAÇÃO DE ÁUDIO" else "TENTAR SINCRONIZAR ÁUDIO NOVAMENTE"
+                    feedback.text = effectPreview.getAudioStatus()
+                    effectPreview.setEffect("Música")
+                } else {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701)
+                }
+            }
+        }
+        panel.addView(audioButton)
+        panel.addView(TextView(this).apply {
+            text = "A captura usa o recurso de áudio do Android (Visualizer). Alguns aparelhos ou aplicativos podem bloquear a captura do áudio reproduzido."
+            textSize = 10f
+            setTextColor(0xFF8190A5.toInt())
+            setPadding(0, 0, 0, 8)
+        })
         var mode = 1
         var brightness = 4
         var speed = 2
@@ -719,7 +779,21 @@ class MainActivity : Activity() {
         status.text = "Aguardando autorização USB..."
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 701) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                effectPreviewView?.startAudioCapture()
+                effectPreviewView?.setEffect("Música")
+                effectFeedback?.text = effectPreviewView?.getAudioStatus() ?: "Captura indisponível."
+            } else {
+                effectFeedback?.text = "Permissão de microfone/áudio negada. A prévia continua funcionando sem sincronização."
+            }
+        }
+    }
+
     override fun onDestroy() {
+        effectPreviewView?.stopAudioCapture()
         super.onDestroy()
         unregisterReceiver(permissionReceiver)
     }
