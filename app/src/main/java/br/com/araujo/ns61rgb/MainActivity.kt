@@ -72,24 +72,24 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(this).apply {
-            text = "Central USB • Diagnóstico avançado"
+            text = "Controle exclusivo New Sunny NS61 • 36AE:FE61"
             textSize = 14f
             setTextColor(0xFFADB7CC.toInt())
             setPadding(0, 6, 0, 18)
         })
         status = TextView(this).apply {
-            text = "Procurando dispositivos USB..."
+            text = "Procurando o teclado NS61..."
             textSize = 14f
             setTextColor(0xFF72E6C1.toInt())
             setPadding(0, 12, 0, 12)
         }
         root.addView(status)
         root.addView(Button(this).apply {
-            text = "ATUALIZAR DISPOSITIVOS"
+            text = "LOCALIZAR TECLADO NS61"
             setOnClickListener { refreshDevices() }
         })
         root.addView(TextView(this).apply {
-            text = "Nesta etapa, o aplicativo apenas lê informações e descritores USB. Nenhum comando RGB é enviado e nenhum firmware é alterado."
+            text = "Painel dedicado ao NS61. Outros dispositivos USB conectados ao hub serão ignorados."
             textSize = 13f
             setTextColor(0xFFFFD58A.toInt())
             setPadding(0, 12, 0, 18)
@@ -102,12 +102,12 @@ class MainActivity : Activity() {
 
     private fun refreshDevices() {
         list.removeAllViews()
-        val devices = usbManager.deviceList.values.toList()
+        val devices = usbManager.deviceList.values.filter { it.vendorId == 0x36AE && it.productId == 0xFE61 }
         if (devices.isEmpty()) {
-            status.text = "Nenhum dispositivo USB encontrado. Confira o hub e reconecte o teclado."
+            status.text = "NS61 não encontrado. Confira o cabo, o hub USB e a conexão com o Samsung."
             return
         }
-        status.text = "${devices.size} dispositivo(s) USB encontrado(s)."
+        status.text = "NS61 reconhecido • ${devices.size} unidade(s) conectada(s)."
         devices.forEach { addDeviceCard(it) }
     }
 
@@ -422,6 +422,16 @@ class MainActivity : Activity() {
                 }
             }
         })
+        panel.addView(Button(this).apply {
+            text = "MAPEAR EFEITOS DISPONÍVEIS NO FIRMWARE"
+            setOnClickListener {
+                feedback.text = "Consultando modos suportados pelo NS61 (somente leitura)..."
+                Thread {
+                    val result = probeModeDefaults(device)
+                    runOnUiThread { feedback.text = result }
+                }.start()
+            }
+        })
         panel.addView(TextView(this).apply {
             text = "EFEITO DE ILUMINAÇÃO"
             textSize = 13f
@@ -516,12 +526,13 @@ class MainActivity : Activity() {
                 command.copyInto(packet, endIndex = minOf(command.size, packet.size))
                 val sent = connection.bulkTransfer(endpoints.third, packet, packet.size, 1200)
                 if (sent != 64) return null to "Falha ao enviar relatório RGB (retorno $sent)."
-                repeat(3) {
+                for (attempt in 0 until 4) {
                     val response = ByteArray(64)
                     val count = connection.bulkTransfer(endpoints.second, response, response.size, 900)
                     if (count > 0) {
                         val data = response.copyOf(count)
-                        if (count >= 2 && (data[0].toInt() and 0xFF) == 0xAA && (data[1].toInt() and 0xFF) == 0xFA) return@repeat
+                        // 0xAA 0xFA é ACK intermediário; aguarde o relatório de dados.
+                        if (count >= 2 && (data[0].toInt() and 0xFF) == 0xAA && (data[1].toInt() and 0xFF) == 0xFA) continue
                         return data to "Comunicação USB concluída."
                     }
                 }
@@ -536,6 +547,32 @@ class MainActivity : Activity() {
         }
     }
 
+
+
+    // Consulta presets do firmware sem gravar configurações nem alterar LEDs.
+    // O NS61 ainda não tem uma tabela de modos validada; não inventamos nomes.
+    private fun probeModeDefaults(device: UsbDevice): String {
+        val found = mutableListOf<String>()
+        for (modeValue in 0..20) {
+            val command = ByteArray(64)
+            command[0] = 0x06
+            command[1] = 0x16
+            command[4] = 0x01
+            command[6] = modeValue.toByte()
+            val (response, _) = vendorExchange(device, command)
+            if (response != null && response.size >= 16 && (response[0].toInt() and 0xFF) == 0xAA) {
+                val p = response.map { it.toInt() and 0xFF }
+                found.add("Modo ${modeValue} • brilho ${p[8]} • velocidade ${p[9]} • direção ${p[10]}")
+            }
+        }
+        return if (found.isEmpty()) {
+            "O firmware não confirmou nenhum preset nesta varredura. Nenhuma configuração foi gravada."
+        } else {
+            "MODOS QUE RESPONDERAM AO FIRMWARE (nomes ainda não confirmados):\n" +
+                found.joinToString("\n") +
+                "\n\nConsulta somente leitura. Nenhuma configuração foi alterada."
+        }
+    }
 
     private fun applyModeDefaults(device: UsbDevice, mode: Int): Pair<IntArray?, String> {
         val command = ByteArray(64)
