@@ -718,7 +718,7 @@ class MainActivity : Activity() {
             }
         })
         panel.addView(Button(this).apply {
-            text = "TESTAR ÍNDICE SELECIONADO EM VERMELHO"
+            text = "TESTAR TECLA SELECIONADA EM VERMELHO"
             setOnClickListener {
                 val saved = originalLedTable
                 if (saved == null) {
@@ -1046,9 +1046,8 @@ class MainActivity : Activity() {
         }
     }
 
-    // Lê a memória RGB por tecla sem gravar nada. O mapa físico do NS61
-    // ainda não está confirmado; esta sondagem serve apenas para verificar
-    // se o firmware responde ao canal de cores individuais.
+    // Lê as 127 posições RGB do perfil HH-61 sem gravar nada. O mapa contém
+    // 61 teclas físicas com índices esparsos, extraídos do perfil SDCX 36AE:FE61.
     private fun readPerKeyColorTable(device: UsbDevice): String {
         val bytes = mutableListOf<Int>()
         val chunkSize = 56
@@ -1153,7 +1152,7 @@ class MainActivity : Activity() {
         updated[offset + 1] = green.coerceIn(0, 255).toByte()
         updated[offset + 2] = blue.coerceIn(0, 255).toByte()
         val result = writePerKeyColorTableBulkVerified(device, updated)
-        return if (result.first) true to "Tabela RGB gravada e relida; índice $index = ${red.coerceIn(0,255)},${green.coerceIn(0,255)},${blue.coerceIn(0,255)}. A posição física ainda não está mapeada."
+        return if (result.first) true to "RGB gravado e relido no índice $index do mapa físico HH-61: ${red.coerceIn(0,255)},${green.coerceIn(0,255)},${blue.coerceIn(0,255)}."
             else result
     }
 
