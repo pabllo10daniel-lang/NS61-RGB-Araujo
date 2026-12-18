@@ -603,6 +603,52 @@ class MainActivity : Activity() {
             }
         })
         panel.addView(Button(this).apply {
+            text = "TESTE CONTROLADO • HIPÓTESE MODO 5"
+            setOnClickListener {
+                val saved = originalLedTable
+                val cfg = originalLightConfig
+                if (saved == null || cfg == null) {
+                    ledTestStatus.text = "Primeiro toque em PREPARAR TESTE REVERSÍVEL para salvar as 61 cores e o modo atual."
+                } else {
+                    ledTestStatus.text = "Consultando os padrões do modo 5 e preparando teste vermelho reversível..."
+                    isEnabled = false
+                    Thread {
+                        val defaults = applyModeDefaults(device, 5).first
+                        var resultMessage = ""
+                        var ok = false
+                        if (defaults == null) {
+                            resultMessage = "O firmware não forneceu os padrões do modo 5. Nenhuma configuração foi alterada."
+                        } else {
+                            val modeWrite = writeLightConfigRaw(device, defaults)
+                            val modeRead = readLightConfig(device).first
+                            if (!modeWrite.first || modeRead == null || modeRead[2] != 5) {
+                                resultMessage = "O modo 5 não foi confirmado. ${modeWrite.second}"
+                            } else {
+                                val allRed = ByteArray(61 * 3)
+                                for (i in 0 until 61) {
+                                    allRed[i * 3] = 0xFF.toByte()
+                                    allRed[i * 3 + 1] = 0x00
+                                    allRed[i * 3 + 2] = 0x00
+                                }
+                                val tableWrite = writePerKeyColorTableBulkVerified(device, allRed)
+                                ok = tableWrite.first
+                                resultMessage = if (ok) {
+                                    "MODO 5 ATIVADO E TABELA VERMELHA CONFIRMADA: 61 posições RGB enviadas e relidas. Observe se o teclado inteiro ficou vermelho. Este modo é uma hipótese, não uma identificação confirmada do NS61. Use RESTAURAR CORES E MODO ORIGINAIS ao terminar."
+                                } else {
+                                    "Modo 5 selecionado, mas a tabela vermelha não foi confirmada: ${tableWrite.second}"
+                                }
+                            }
+                        }
+                        runOnUiThread {
+                            if (ok) activeTestIndex = -2
+                            ledTestStatus.text = resultMessage
+                            isEnabled = true
+                        }
+                    }.start()
+                }
+            }
+        })
+        panel.addView(Button(this).apply {
             text = "TESTAR ÍNDICE SELECIONADO EM VERMELHO"
             setOnClickListener {
                 val saved = originalLedTable
@@ -634,16 +680,17 @@ class MainActivity : Activity() {
                     ledTestStatus.text = "Restaurando a tabela RGB original e conferindo que a configuração de iluminação permaneceu intacta..."
                     Thread {
                         val tableRestore = writePerKeyColorTableBulkVerified(device, saved)
+                        val configRestore = writeLightConfigRaw(device, cfg)
                         val confirmed = readLightConfig(device).first
-                        val configUnchanged = confirmed != null && confirmed.contentEquals(cfg)
+                        val configRestored = confirmed != null && confirmed.contentEquals(cfg)
                         runOnUiThread {
-                            if (tableRestore.first && configUnchanged) {
+                            if (tableRestore.first && configRestore.first && configRestored) {
                                 activeTestIndex = -1
                                 originalLedTable = null
                                 originalLightConfig = null
-                                ledTestStatus.text = "Tabela RGB original restaurada e configuração original conferida. Nenhum modo foi alterado."
+                                ledTestStatus.text = "Tabela RGB e configuração de iluminação originais restauradas e confirmadas."
                             } else {
-                                ledTestStatus.text = "Restauração não foi totalmente confirmada: ${tableRestore.second} Configuração ${if (configUnchanged) "inalterada" else "divergente ou sem leitura"}."
+                                ledTestStatus.text = "Restauração não foi totalmente confirmada: tabela: ${tableRestore.second} Configuração: ${configRestore.second} Leitura final: ${if (configRestored) "igual à original" else "divergente ou sem leitura"}."
                             }
                         }
                     }.start()
@@ -1058,6 +1105,23 @@ class MainActivity : Activity() {
         val cfg = IntArray(11) { response.getOrElse(5 + it) { 0 }.toInt() and 0xFF }
         cfg[2] = mode.coerceIn(0, 5)
         return cfg to "Padrões do modo consultados no firmware."
+    }
+
+    // Grava os 11 bytes exatos retornados por GET_LIGHT/GET_MODE_DEFAULTS.
+    // Isso evita reconstruir parcialmente a configuração e permite restaurar o modo original.
+    private fun writeLightConfigRaw(device: UsbDevice, config: IntArray): Pair<Boolean, String> {
+        if (config.size != 11) return false to "Configuração RGB inválida: esperado 11 bytes."
+        val packet = ByteArray(64)
+        packet[0] = 0x06
+        packet[1] = 0x0B
+        packet[2] = 0x0B
+        for (i in 0 until 11) packet[5 + i] = config[i].coerceIn(0, 255).toByte()
+        val (ack, message) = vendorExchange(device, packet)
+        if (ack == null) return false to "O teclado não confirmou a gravação da configuração: $message"
+        val (readBack, readMessage) = readLightConfig(device)
+        if (readBack == null) return false to "Configuração enviada, mas a releitura falhou: $readMessage"
+        return if (readBack.contentEquals(config)) true to "Configuração de iluminação confirmada por releitura."
+        else false to "A configuração relida divergiu dos 11 bytes enviados."
     }
 
     private fun readLightConfig(device: UsbDevice): Pair<IntArray?, String> {
