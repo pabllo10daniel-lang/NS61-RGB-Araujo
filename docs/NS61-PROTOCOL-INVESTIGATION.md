@@ -112,3 +112,19 @@ The current GET_LIGHT state remains mode 11. The GET_KEY_RGB table response repo
 ### Updated next step
 
 Do not activate any scanned IDs based only on these defaults. Obtain the official SDCX WebHID profile/transaction for the exact 36AE:FE61 device, or compare GET_LIGHT and GET_KEY_RGB before and after a single reversible change made through the official configurator. Keep arbitrary per-key writes disabled until the model-specific key index map and Custom-mode transition are established.
+
+
+## Follow-up: v1.7 protocol correction
+
+Source review of the app found a concrete defect in the former per-key bulk writer: it sent sub-command 0x12 with length 0x06 and only three RGB bytes. The SDCX protocol reference specifies a bulk RGB frame with up to 56 data bytes beginning at wire offset 8, length 59 for a full chunk, and an ACK consumed before sending the next chunk. The last chunk uses its actual data length plus 3. A matching ACK alone is not a read-back verification.
+
+The v1.7 implementation now:
+- Builds the 183-byte NS61 RGB table into four sequential chunks (56 + 56 + 56 + 15 bytes), with lengths 59, 59, 59, and 18.
+- Waits for a matching 0xAA 0x12 response after every chunk.
+- Reads the full table again and compares all 183 bytes.
+- Offers a same-data validation operation that rewrites the existing table unchanged and verifies it.
+- Makes the per-index test start from the saved complete table and rewrite the complete table, so neighbouring bytes and the previous test index are preserved.
+- Does not switch to mode 5 during test preparation. The mode selector no longer labels mode 5 as Custom; the NS61's Custom mode remains unknown.
+- Restores the original RGB table and checks that the original light configuration remained unchanged, instead of forcing a guessed mode during restoration.
+
+This corrects protocol framing in source code, but does not yet establish physical key mapping or which NS61 mode hands LED ownership to the host. The new same-data validation is the next Android-only test. A successful table read-back proves storage/transport acceptance; it does not by itself prove that a physical LED can be controlled by index.
