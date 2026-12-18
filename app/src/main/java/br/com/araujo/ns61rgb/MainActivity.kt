@@ -520,6 +520,22 @@ class MainActivity : Activity() {
                 }.start()
             }
         })
+        panel.addView(Button(this).apply {
+            text = "VALIDAR CANAL RGB • PRESERVAR CORES ATUAIS"
+            setOnClickListener {
+                feedback.text = "Lendo e validando gravação dos mesmos valores RGB, sem trocar modo nem cor..."
+                isEnabled = false
+                Thread {
+                    val (table, readMessage) = readPerKeyColorTableBytes(device)
+                    val result = if (table == null) false to "Leitura inicial falhou: $readMessage"
+                        else writePerKeyColorTableBulkVerified(device, table)
+                    runOnUiThread {
+                        feedback.text = result.second
+                        isEnabled = true
+                    }
+                }.start()
+            }
+        })
         // Diagnóstico reversível: testa uma posição RGB por vez e restaura o valor original.
         var originalLedTable: ByteArray? = null
         var originalLightConfig: IntArray? = null
@@ -538,7 +554,7 @@ class MainActivity : Activity() {
             setPadding(0, 14, 0, 4)
         })
         panel.addView(TextView(this).apply {
-            text = "Salva a tabela RGB atual, ativa o modo Personalizado e testa somente o índice escolhido em vermelho. Ao avançar, a posição anterior é restaurada. Não feche o aplicativo antes de restaurar."
+            text = "Salva a tabela RGB e a configuração atuais sem trocar o modo. O teste regrava blocos completos preservando as demais cores e confirma a tabela por releitura. A tecla física só muda se o firmware aceitar o modo atual para controle por tecla."
             textSize = 11f
             setTextColor(0xFF9EACC0.toInt())
             setPadding(0, 0, 0, 6)
@@ -577,18 +593,11 @@ class MainActivity : Activity() {
                     } else {
                         val brightness0 = cfg[3].coerceIn(0, 4)
                         val originalValue = if (brightness0 > 0) (cfg[10] * 4 / brightness0).coerceIn(0, 255) else 255
-                        val modeResult = writeLightConfig(device, 5, brightness0, cfg[4].coerceIn(0, 4),
-                            cfg[8], cfg[9], originalValue, cfg[6] == 0)
-                        val confirmed = readLightConfig(device).first?.get(2) == 5
                         runOnUiThread {
-                            if (confirmed) {
-                                originalLightConfig = cfg
-                                originalLedTable = table
-                                activeTestIndex = -1
-                                ledTestStatus.text = "Tabela original salva. Modo Personalizado confirmado. Escolha um índice e teste."
-                            } else {
-                                ledTestStatus.text = "Não foi possível confirmar o modo Personalizado: $modeResult Nenhuma cor individual foi escrita."
-                            }
+                            originalLightConfig = cfg
+                            originalLedTable = table
+                            activeTestIndex = -1
+                            ledTestStatus.text = "Tabela RGB e configuração originais salvas. Nenhum modo foi alterado. Você pode validar o canal ou testar uma posição."
                             isEnabled = true
                         }
                     }
@@ -605,14 +614,7 @@ class MainActivity : Activity() {
                     val nextIndex = ledIndexSeek.progress
                     ledTestStatus.text = "Restaurando índice anterior e testando posição $nextIndex..."
                     Thread {
-                        var restoreOk = true
-                        if (activeTestIndex >= 0) {
-                            val p = activeTestIndex * 3
-                            restoreOk = writePerKeyColorBulkVerified(device, activeTestIndex,
-                                saved[p].toInt() and 0xFF, saved[p + 1].toInt() and 0xFF, saved[p + 2].toInt() and 0xFF).first
-                        }
-                        val result = if (restoreOk) writePerKeyColorBulkVerified(device, nextIndex, 255, 24, 24)
-                            else false to "Falha ao restaurar a posição anterior; teste interrompido."
+                        val result = writePerKeyColorBulkVerified(device, nextIndex, 255, 24, 24, saved)
                         runOnUiThread {
                             if (result.first) {
                                 activeTestIndex = nextIndex
@@ -633,12 +635,8 @@ class MainActivity : Activity() {
                 } else {
                     ledTestStatus.text = "Restaurando a posição testada e a configuração RGB original..."
                     Thread {
-                        var ok = true
-                        if (activeTestIndex >= 0) {
-                            val p = activeTestIndex * 3
-                            ok = writePerKeyColorBulkVerified(device, activeTestIndex,
-                                saved[p].toInt() and 0xFF, saved[p + 1].toInt() and 0xFF, saved[p + 2].toInt() and 0xFF).first
-                        }
+                        val tableRestore = writePerKeyColorTableBulkVerified(device, saved)
+                        val ok = tableRestore.first
                         val brightness0 = cfg[3].coerceIn(0, 4)
                         val originalValue = if (brightness0 > 0) (cfg[10] * 4 / brightness0).coerceIn(0, 255) else 255
                         val restoreMessage = writeLightConfig(device, cfg[2].coerceIn(0, 5), brightness0,
@@ -649,7 +647,7 @@ class MainActivity : Activity() {
                                 activeTestIndex = -1
                                 originalLedTable = null
                                 originalLightConfig = null
-                                ledTestStatus.text = "Cores da posição testada e modo original restaurados."
+                                ledTestStatus.text = "Tabela RGB completa e configuração de iluminação originais restauradas."
                             } else ledTestStatus.text = "Restauração solicitada, mas precisa ser conferida: $restoreMessage"
                         }
                     }.start()
@@ -679,7 +677,7 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
             setPadding(0, 12, 0, 4)
         })
-        val modes = listOf("Desligado" to 0, "Fixo" to 1, "Respiração" to 2, "Ao pressionar" to 3, "Maré" to 4, "Personalizado" to 5)
+        val modes = (0..4).map { "Modo $it" to it }
         modes.chunked(2).forEach { pair ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEach { (label, modeValue) ->
@@ -969,35 +967,53 @@ class MainActivity : Activity() {
         return output to "Tabela RGB original salva em memória."
     }
 
-    // Grava uma cor pelo comando em bloco 0x12, que possui ACK.
-    // Em seguida relê a tabela 0x13 para confirmar que o firmware armazenou os 3 bytes.
-    // Isso é mais conclusivo que o comando 0x14, que não fornece confirmação.
-    private fun writePerKeyColorBulkVerified(device: UsbDevice, index: Int, red: Int, green: Int, blue: Int): Pair<Boolean, String> {
-        if (index !in 0..60) return false to "Índice fora do intervalo 0–60."
-        val command = ByteArray(64)
-        command[0] = 0x06
-        command[1] = 0x12
-        command[2] = 0x06
-        val offset = index * 3
-        command[3] = (offset and 0xFF).toByte()
-        command[4] = ((offset shr 8) and 0xFF).toByte()
-        command[8] = red.coerceIn(0, 255).toByte()
-        command[9] = green.coerceIn(0, 255).toByte()
-        command[10] = blue.coerceIn(0, 255).toByte()
-        val (ack, message) = vendorExchange(device, command)
-        if (ack == null) return false to "Gravação em bloco não confirmada: $message"
-        if (ack.size < 2 || (ack[0].toInt() and 0xFF) != 0xAA || (ack[1].toInt() and 0xFF) != 0x12) {
-            val hex = ack.take(8).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
-            return false to "Resposta inesperada ao gravar RGB (ACK: $hex)."
+    // Grava a tabela RGB usando o enquadramento SDCX documentado:
+    // 56 bytes de dados por bloco, comprimento 59 (último bloco: dados + 3),
+    // offset em bytes e ACK obrigatório antes do próximo bloco.
+    private fun writePerKeyColorTableBulkVerified(device: UsbDevice, table: ByteArray): Pair<Boolean, String> {
+        if (table.size != 61 * 3) return false to "Tabela RGB inválida: esperado 183 bytes."
+        var offset = 0
+        while (offset < table.size) {
+            val count = minOf(56, table.size - offset)
+            val command = ByteArray(64)
+            command[0] = 0x06
+            command[1] = 0x12
+            command[2] = (count + 3).toByte()
+            command[3] = (offset and 0xFF).toByte()
+            command[4] = ((offset shr 8) and 0xFF).toByte()
+            for (i in 0 until count) command[8 + i] = table[offset + i]
+            val (ack, message) = vendorExchange(device, command)
+            if (ack == null) return false to "Bloco RGB no deslocamento $offset não confirmado: $message"
+            if (ack.size < 2 || (ack[0].toInt() and 0xFF) != 0xAA || (ack[1].toInt() and 0xFF) != 0x12) {
+                val hex = ack.take(8).joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+                return false to "ACK inesperado no bloco RGB $offset: $hex"
+            }
+            offset += count
         }
-        val (table, readMessage) = readPerKeyColorTableBytes(device)
-        if (table == null) return false to "O firmware respondeu à gravação, mas não foi possível reler a tabela: $readMessage"
-        val p = offset
-        val matches = (table[p].toInt() and 0xFF) == red.coerceIn(0, 255) &&
-            (table[p + 1].toInt() and 0xFF) == green.coerceIn(0, 255) &&
-            (table[p + 2].toInt() and 0xFF) == blue.coerceIn(0, 255)
-        return if (matches) true to "Firmware confirmou a gravação e a releitura do índice $index."
-            else false to "O comando recebeu resposta, mas a releitura do índice $index não contém a cor enviada."
+        val (readBack, readMessage) = readPerKeyColorTableBytes(device)
+        if (readBack == null) return false to "Blocos enviados, mas a releitura falhou: $readMessage"
+        return if (readBack.contentEquals(table)) {
+            true to "Canal RGB validado: 4 blocos reconhecidos e 183 bytes confirmados por releitura. As cores foram preservadas."
+        } else {
+            false to "O teclado respondeu aos blocos, mas a tabela relida divergiu dos 183 bytes enviados."
+        }
+    }
+
+    // Atualiza uma única posição sem apagar as outras: altera a cópia da tabela
+    // original e reenvia todos os blocos completos, incluindo os bytes adjacentes.
+    private fun writePerKeyColorBulkVerified(
+        device: UsbDevice, index: Int, red: Int, green: Int, blue: Int, baseTable: ByteArray
+    ): Pair<Boolean, String> {
+        if (index !in 0..60) return false to "Índice fora do intervalo 0–60."
+        if (baseTable.size != 61 * 3) return false to "Tabela original inválida; operação cancelada."
+        val updated = baseTable.copyOf()
+        val offset = index * 3
+        updated[offset] = red.coerceIn(0, 255).toByte()
+        updated[offset + 1] = green.coerceIn(0, 255).toByte()
+        updated[offset + 2] = blue.coerceIn(0, 255).toByte()
+        val result = writePerKeyColorTableBulkVerified(device, updated)
+        return if (result.first) true to "Tabela RGB gravada e relida; índice $index = ${red.coerceIn(0,255)},${green.coerceIn(0,255)},${blue.coerceIn(0,255)}. A posição física ainda não está mapeada."
+            else result
     }
 
     // O comando 06 14 escreve uma única cor e, conforme o protocolo SDCX,
