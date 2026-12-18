@@ -591,8 +591,6 @@ class MainActivity : Activity() {
                             isEnabled = true
                         }
                     } else {
-                        val brightness0 = cfg[3].coerceIn(0, 4)
-                        val originalValue = if (brightness0 > 0) (cfg[10] * 4 / brightness0).coerceIn(0, 255) else 255
                         runOnUiThread {
                             originalLightConfig = cfg
                             originalLedTable = table
@@ -633,22 +631,20 @@ class MainActivity : Activity() {
                 if (saved == null || cfg == null) {
                     ledTestStatus.text = "Não há teste preparado nesta sessão."
                 } else {
-                    ledTestStatus.text = "Restaurando a posição testada e a configuração RGB original..."
+                    ledTestStatus.text = "Restaurando a tabela RGB original e conferindo que a configuração de iluminação permaneceu intacta..."
                     Thread {
                         val tableRestore = writePerKeyColorTableBulkVerified(device, saved)
-                        val ok = tableRestore.first
-                        val brightness0 = cfg[3].coerceIn(0, 4)
-                        val originalValue = if (brightness0 > 0) (cfg[10] * 4 / brightness0).coerceIn(0, 255) else 255
-                        val restoreMessage = writeLightConfig(device, cfg[2].coerceIn(0, 5), brightness0,
-                            cfg[4].coerceIn(0, 4), cfg[8], cfg[9], originalValue, cfg[6] == 0)
                         val confirmed = readLightConfig(device).first
+                        val configUnchanged = confirmed != null && confirmed.contentEquals(cfg)
                         runOnUiThread {
-                            if (ok && confirmed != null && confirmed[2] == cfg[2]) {
+                            if (tableRestore.first && configUnchanged) {
                                 activeTestIndex = -1
                                 originalLedTable = null
                                 originalLightConfig = null
-                                ledTestStatus.text = "Tabela RGB completa e configuração de iluminação originais restauradas."
-                            } else ledTestStatus.text = "Restauração solicitada, mas precisa ser conferida: $restoreMessage"
+                                ledTestStatus.text = "Tabela RGB original restaurada e configuração original conferida. Nenhum modo foi alterado."
+                            } else {
+                                ledTestStatus.text = "Restauração não foi totalmente confirmada: ${tableRestore.second} Configuração ${if (configUnchanged) "inalterada" else "divergente ou sem leitura"}."
+                            }
                         }
                     }.start()
                 }
