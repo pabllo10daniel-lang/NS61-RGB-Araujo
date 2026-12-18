@@ -692,16 +692,17 @@ class MainActivity : Activity() {
                             if (!modeWrite.first || modeRead == null || modeRead[2] != NS61_CUSTOM_MODE) {
                                 resultMessage = "O modo personalizado 16 não foi confirmado. ${modeWrite.second}"
                             } else {
-                                val allRed = ByteArray(61 * 3)
-                                for (i in 0 until 61) {
-                                    allRed[i * 3] = 0xFF.toByte()
-                                    allRed[i * 3 + 1] = 0x00
-                                    allRed[i * 3 + 2] = 0x00
+                                val allRed = saved.copyOf()
+                                for ((_, keyIndex) in NS61_KEYS) {
+                                    val ledOffset = keyIndex * 3
+                                    allRed[ledOffset] = 0xFF.toByte()
+                                    allRed[ledOffset + 1] = 0x00.toByte()
+                                    allRed[ledOffset + 2] = 0x00.toByte()
                                 }
                                 val tableWrite = writePerKeyColorTableBulkVerified(device, allRed)
                                 ok = tableWrite.first
                                 resultMessage = if (ok) {
-                                    "MODO PERSONALIZADO 16 ATIVADO E 61 TECLAS MAPEADAS EM VERMELHO: 381 bytes (127 posições do mapa) enviados e relidos. Observe se as teclas ficaram vermelhas. Use RESTAURAR CORES E MODO ORIGINAIS ao terminar."
+                                    "MODO PERSONALIZADO 16 ATIVADO: 61 teclas físicas do mapa HH-61 receberam vermelho; os 381 bytes da tabela completa foram enviados e relidos. Observe se as teclas ficaram vermelhas. Use RESTAURAR CORES E MODO ORIGINAIS ao terminar."
                                 } else {
                                     "Modo 16 selecionado, mas a tabela RGB não foi confirmada: ${tableWrite.second}"
                                 }
