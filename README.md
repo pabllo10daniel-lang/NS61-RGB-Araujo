@@ -2,11 +2,11 @@
 
 Aplicativo Android nativo para identificar e controlar a iluminação do teclado New Sunny NS61 conectado por USB, inclusive através de hubs USB e em aparelhos com Samsung DeX.
 
-## Estado atual — versão 1.6
+## Estado atual — versão 1.7
 
 O aplicativo identifica o teclado pelo VID:PID `36AE:FE61` e utiliza a interface HID proprietária 2 para consultar e alterar configurações RGB globais por relatórios de 64 bytes.
 
-A versão 1.6 amplia o diagnóstico HID somente de leitura: registra a configuração atual e consulta individualmente os presets 0–20, exibindo as respostas brutas completas para identificar diferenças de firmware. A versão 1.5 adicionou descoberta de endpoints por capacidade e validação estrita de respostas. A versão 1.3 adicionava um teste reversível de escrita RGB individual (com salvamento da tabela original e restauração da posição testada e do modo anterior). A versão 1.2 corrige a renderização da prévia animada do arco-íris e adiciona uma animação demonstrativa para o modo Música quando o Android não fornece sinal ao recurso Visualizer. A prévia de efeitos é executada na tela do aplicativo; ela ainda não envia quadros RGB individuais ao teclado.
+A versão 1.7 corrige o enquadramento da gravação RGB em bloco: envia 56 bytes por pacote, aguarda o ACK de cada bloco e relê os 183 bytes para verificar a gravação. Inclui validação que regrava os mesmos valores sem mudar as cores, e teste reversível que preserva a tabela completa e não altera o modo de iluminação. A versão 1.6 ampliou o diagnóstico HID somente de leitura, consultando os presets 0–20. A versão 1.5 adicionou descoberta de endpoints por capacidade e validação estrita de respostas. A versão 1.3 adicionava um teste reversível de escrita RGB individual (com salvamento da tabela original e restauração da posição testada e do modo anterior). A versão 1.2 corrige a renderização da prévia animada do arco-íris e adiciona uma animação demonstrativa para o modo Música quando o Android não fornece sinal ao recurso Visualizer. A prévia de efeitos é executada na tela do aplicativo; ela ainda não envia quadros RGB individuais ao teclado.
 
 ## Controles e diagnósticos
 
@@ -21,7 +21,7 @@ A versão 1.6 amplia o diagnóstico HID somente de leitura: registra a configura
 
 O protocolo SDCX/SDINNOVATION é compartilhado por vários dispositivos, mas os modos, as capacidades e o mapa de LEDs podem variar entre modelos. O NS61 (36AE:FE61) ainda não tem um mapa de 61 LEDs validado fisicamente neste projeto.
 
-A leitura anterior retornou 61 posições de cor, mas isso não confirma a correspondência entre índices e teclas físicas. Também não confirma que o firmware aceite escrita de cores por tecla ou qual modo personalizado libera esse controle. Por segurança, a aplicação não envia quadros experimentais de cor individual até que esses pontos sejam confirmados no NS61 real.
+A leitura anterior retornou 61 posições de cor. A v1.7 corrige a gravação em bloco e permite confirmar por releitura se o firmware armazenou a tabela enviada. Isso ainda não confirma a correspondência entre índices e teclas físicas nem qual modo personalizado libera o controle por tecla. O aplicativo não ativa automaticamente um modo Custom presumido.
 
 ## Limitações conhecidas
 
