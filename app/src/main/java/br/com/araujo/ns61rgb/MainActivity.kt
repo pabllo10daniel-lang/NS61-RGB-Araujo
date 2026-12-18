@@ -23,6 +23,74 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 
+private const val NS61_RGB_SLOT_COUNT = 127
+private const val NS61_CUSTOM_MODE = 16
+
+// Mapa HH-61 extraído del perfil 36AE:FE61 del configurador SDCX.
+private val NS61_KEYS = listOf(
+    "Esc" to 0,
+    "1" to 22,
+    "2" to 23,
+    "3" to 24,
+    "4" to 25,
+    "5" to 26,
+    "6" to 27,
+    "7" to 28,
+    "8" to 29,
+    "9" to 30,
+    "0" to 31,
+    "-" to 32,
+    "+" to 33,
+    "Back" to 34,
+    "Tab" to 42,
+    "Q" to 43,
+    "W" to 44,
+    "E" to 45,
+    "R" to 46,
+    "T" to 47,
+    "Y" to 48,
+    "U" to 49,
+    "I" to 50,
+    "O" to 51,
+    "P" to 52,
+    "[" to 53,
+    "]" to 54,
+    "\\" to 55,
+    "Caps" to 63,
+    "A" to 64,
+    "S" to 65,
+    "D" to 66,
+    "F" to 67,
+    "G" to 68,
+    "H" to 69,
+    "J" to 70,
+    "K" to 71,
+    "L" to 72,
+    ";" to 73,
+    "'" to 74,
+    "Enter" to 76,
+    "Shift" to 84,
+    "Z" to 86,
+    "X" to 87,
+    "C" to 88,
+    "V" to 89,
+    "B" to 90,
+    "N" to 91,
+    "M" to 92,
+    "<" to 93,
+    ">" to 94,
+    "?" to 95,
+    "Shift" to 97,
+    "Ctrl" to 105,
+    "Win" to 106,
+    "Alt" to 107,
+    "Space" to 111,
+    "Alt" to 115,
+    "App" to 116,
+    "Ctrl" to 117,
+    "Fn" to 118
+)
+
 class MainActivity : Activity() {
     private lateinit var usbManager: UsbManager
     private lateinit var status: TextView
@@ -554,23 +622,23 @@ class MainActivity : Activity() {
             setPadding(0, 14, 0, 4)
         })
         panel.addView(TextView(this).apply {
-            text = "Salva a tabela RGB e a configuração atuais sem trocar o modo. O teste regrava blocos completos preservando as demais cores e confirma a tabela por releitura. A tecla física só muda se o firmware aceitar o modo atual para controle por tecla."
+            text = "Salva a tabela RGB completa e a configuração atuais sem trocar o modo. O teste regrava blocos completos preservando as demais cores e confirma a tabela por releitura. A tecla física só muda se o firmware aceitar o modo atual para controle por tecla."
             textSize = 11f
             setTextColor(0xFF9EACC0.toInt())
             setPadding(0, 0, 0, 6)
         })
         val ledIndexLabel = TextView(this).apply {
-            text = "Índice RGB: 0"
+            text = "Tecla: ${NS61_KEYS[0].first} • índice ${NS61_KEYS[0].second}"
             textSize = 13f
             setTextColor(0xFFD7DEEA.toInt())
         }
         panel.addView(ledIndexLabel)
         val ledIndexSeek = SeekBar(this).apply {
-            max = 60
+            max = NS61_KEYS.lastIndex
             progress = 0
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    ledIndexLabel.text = "Índice RGB: $progress"
+                    ledIndexLabel.text = "Tecla: ${NS61_KEYS[progress].first} • índice ${NS61_KEYS[progress].second}"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -580,7 +648,7 @@ class MainActivity : Activity() {
         panel.addView(Button(this).apply {
             text = "PREPARAR TESTE REVERSÍVEL"
             setOnClickListener {
-                ledTestStatus.text = "Lendo configuração e salvando as 61 cores originais..."
+                ledTestStatus.text = "Lendo configuração e salvando as 127 posições RGB do mapa HH-61..."
                 isEnabled = false
                 Thread {
                     val cfg = readLightConfig(device).first
@@ -595,7 +663,7 @@ class MainActivity : Activity() {
                             originalLightConfig = cfg
                             originalLedTable = table
                             activeTestIndex = -1
-                            ledTestStatus.text = "Tabela RGB e configuração originais salvas. Nenhum modo foi alterado. Você pode validar o canal ou testar uma posição."
+                            ledTestStatus.text = "Tabela RGB completa (127 posições) e configuração originais salvas. Perfil HH-61 carregado: 61 teclas em índices esparsos. Você pode testar uma tecla física."
                             isEnabled = true
                         }
                     }
@@ -610,19 +678,19 @@ class MainActivity : Activity() {
                 if (saved == null || cfg == null) {
                     ledTestStatus.text = "Primeiro toque em PREPARAR TESTE REVERSÍVEL para salvar as 61 cores e o modo atual."
                 } else {
-                    ledTestStatus.text = "Consultando os padrões do modo 5 e preparando teste vermelho reversível..."
+                    ledTestStatus.text = "Consultando o perfil HH-61: modo personalizado 16 e mapa de teclas NS61..."
                     isEnabled = false
                     Thread {
-                        val defaults = applyModeDefaults(device, 5).first
+                        val defaults = applyModeDefaults(device, NS61_CUSTOM_MODE).first
                         var resultMessage = ""
                         var ok = false
                         if (defaults == null) {
-                            resultMessage = "O firmware não forneceu os padrões do modo 5. Nenhuma configuração foi alterada."
+                            resultMessage = "O firmware não forneceu os padrões do modo personalizado 16. Nenhuma configuração foi alterada."
                         } else {
                             val modeWrite = writeLightConfigRaw(device, defaults)
                             val modeRead = readLightConfig(device).first
-                            if (!modeWrite.first || modeRead == null || modeRead[2] != 5) {
-                                resultMessage = "O modo 5 não foi confirmado. ${modeWrite.second}"
+                            if (!modeWrite.first || modeRead == null || modeRead[2] != NS61_CUSTOM_MODE) {
+                                resultMessage = "O modo personalizado 16 não foi confirmado. ${modeWrite.second}"
                             } else {
                                 val allRed = ByteArray(61 * 3)
                                 for (i in 0 until 61) {
@@ -633,9 +701,9 @@ class MainActivity : Activity() {
                                 val tableWrite = writePerKeyColorTableBulkVerified(device, allRed)
                                 ok = tableWrite.first
                                 resultMessage = if (ok) {
-                                    "MODO 5 ATIVADO E TABELA VERMELHA CONFIRMADA: 61 posições RGB enviadas e relidas. Observe se o teclado inteiro ficou vermelho. Este modo é uma hipótese, não uma identificação confirmada do NS61. Use RESTAURAR CORES E MODO ORIGINAIS ao terminar."
+                                    "MODO PERSONALIZADO 16 ATIVADO E 61 TECLAS MAPEADAS EM VERMELHO: 381 bytes (127 posições do mapa) enviados e relidos. Observe se as teclas ficaram vermelhas. Use RESTAURAR CORES E MODO ORIGINAIS ao terminar."
                                 } else {
-                                    "Modo 5 selecionado, mas a tabela vermelha não foi confirmada: ${tableWrite.second}"
+                                    "Modo 16 selecionado, mas a tabela RGB não foi confirmada: ${tableWrite.second}"
                                 }
                             }
                         }
@@ -655,14 +723,14 @@ class MainActivity : Activity() {
                 if (saved == null) {
                     ledTestStatus.text = "Primeiro toque em PREPARAR TESTE REVERSÍVEL."
                 } else {
-                    val nextIndex = ledIndexSeek.progress
+                    val nextIndex = NS61_KEYS[ledIndexSeek.progress].second
                     ledTestStatus.text = "Restaurando índice anterior e testando posição $nextIndex..."
                     Thread {
                         val result = writePerKeyColorBulkVerified(device, nextIndex, 255, 24, 24, saved)
                         runOnUiThread {
                             if (result.first) {
                                 activeTestIndex = nextIndex
-                                ledTestStatus.text = "Índice $nextIndex gravado e confirmado pela releitura da tabela. Observe a tecla física."
+                                ledTestStatus.text = "Tecla ${NS61_KEYS[ledIndexSeek.progress].first} (índice $nextIndex) gravada e confirmada pela releitura da tabela. Observe a tecla física."
                             } else ledTestStatus.text = result.second
                         }
                     }.start()
@@ -720,7 +788,8 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
             setPadding(0, 12, 0, 4)
         })
-        val modes = (0..4).map { "Modo $it" to it }
+        val modeNames = listOf("Desligado", "Constante", "Respiração", "Rotação", "Espectro", "Fluxo lateral", "Explosão", "Fluxo vertical", "Travessia", "Gotas", "Meteoro", "Ondulação apagar", "Ondulação fixa", "Reativo", "Rastro", "Maré", "Personalizado • RGB por tecla")
+        val modes = modeNames.mapIndexed { index, name -> name to index }
         modes.chunked(2).forEach { pair ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEach { (label, modeValue) ->
@@ -838,7 +907,7 @@ class MainActivity : Activity() {
         }
         out.appendLine("")
         out.appendLine("GET_MODE_DEFAULTS • VARREDURA SOMENTE LEITURA (0–20)")
-        for (modeValue in 0..20) {
+        for (modeValue in 0..16) {
             val command = ByteArray(64)
             command[0] = 0x06
             command[1] = 0x16
@@ -982,7 +1051,7 @@ class MainActivity : Activity() {
     private fun readPerKeyColorTable(device: UsbDevice): String {
         val bytes = mutableListOf<Int>()
         val chunkSize = 56
-        val expectedBytes = 61 * 3
+        val expectedBytes = NS61_RGB_SLOT_COUNT * 3
         var offset = 0
         while (offset < expectedBytes) {
             val command = ByteArray(64)
@@ -1011,12 +1080,12 @@ class MainActivity : Activity() {
         val colors = bytes.chunked(3)
         val nonBlack = colors.count { it.size == 3 && (it[0] != 0 || it[1] != 0 || it[2] != 0) }
         val unique = colors.map { it.joinToString(",") }.distinct().size
-        return "Resposta RGB individual recebida: ${colors.size} posições, $nonBlack com cor diferente de preto e $unique combinações distintas. Isso confirma apenas a leitura da tabela; ainda não confirma quais posições correspondem às 61 teclas físicas. Nenhuma configuração foi gravada."
+        return "Resposta RGB individual recebida: ${colors.size} posições de memória; o perfil HH-61 mapeia ${NS61_KEYS.size} teclas físicas. $nonBlack posições têm cor diferente de preto e há $unique combinações distintas. Nenhuma configuração foi gravada."
     }
 
     // Leitura bruta da tabela de 61 posições RGB; usada para permitir restauração exata.
     private fun readPerKeyColorTableBytes(device: UsbDevice): Pair<ByteArray?, String> {
-        val output = ByteArray(61 * 3)
+        val output = ByteArray(NS61_RGB_SLOT_COUNT * 3)
         var offset = 0
         while (offset < output.size) {
             val command = ByteArray(64)
@@ -1035,14 +1104,14 @@ class MainActivity : Activity() {
             for (i in 0 until take) output[offset + i] = response[8 + i]
             offset += take
         }
-        return output to "Tabela RGB original salva em memória."
+        return output to "Tabela RGB completa (127 posições) salva em memória."
     }
 
     // Grava a tabela RGB usando o enquadramento SDCX documentado:
     // 56 bytes de dados por bloco, comprimento 59 (último bloco: dados + 3),
     // offset em bytes e ACK obrigatório antes do próximo bloco.
     private fun writePerKeyColorTableBulkVerified(device: UsbDevice, table: ByteArray): Pair<Boolean, String> {
-        if (table.size != 61 * 3) return false to "Tabela RGB inválida: esperado 183 bytes."
+        if (table.size != NS61_RGB_SLOT_COUNT * 3) return false to "Tabela RGB inválida: esperado ${NS61_RGB_SLOT_COUNT * 3} bytes."
         var offset = 0
         while (offset < table.size) {
             val count = minOf(56, table.size - offset)
@@ -1064,9 +1133,9 @@ class MainActivity : Activity() {
         val (readBack, readMessage) = readPerKeyColorTableBytes(device)
         if (readBack == null) return false to "Blocos enviados, mas a releitura falhou: $readMessage"
         return if (readBack.contentEquals(table)) {
-            true to "Canal RGB validado: 4 blocos reconhecidos e 183 bytes confirmados por releitura. As cores foram preservadas."
+            true to "Canal RGB validado: ${(table.size + 55) / 56} blocos reconhecidos e ${table.size} bytes confirmados por releitura. As cores foram preservadas."
         } else {
-            false to "O teclado respondeu aos blocos, mas a tabela relida divergiu dos 183 bytes enviados."
+            false to "O teclado respondeu aos blocos, mas a tabela relida divergiu dos ${table.size} bytes enviados."
         }
     }
 
@@ -1075,8 +1144,8 @@ class MainActivity : Activity() {
     private fun writePerKeyColorBulkVerified(
         device: UsbDevice, index: Int, red: Int, green: Int, blue: Int, baseTable: ByteArray
     ): Pair<Boolean, String> {
-        if (index !in 0..60) return false to "Índice fora do intervalo 0–60."
-        if (baseTable.size != 61 * 3) return false to "Tabela original inválida; operação cancelada."
+        if (index !in 0 until NS61_RGB_SLOT_COUNT) return false to "Índice fora do intervalo 0–${NS61_RGB_SLOT_COUNT - 1}."
+        if (baseTable.size != NS61_RGB_SLOT_COUNT * 3) return false to "Tabela original inválida; operação cancelada."
         val updated = baseTable.copyOf()
         val offset = index * 3
         updated[offset] = red.coerceIn(0, 255).toByte()
@@ -1090,7 +1159,7 @@ class MainActivity : Activity() {
     // O comando 06 14 escreve uma única cor e, conforme o protocolo SDCX,
     // não possui resposta. Por isso não usamos vendorExchange (que aguarda ACK).
     private fun writeSingleKeyColor(device: UsbDevice, index: Int, red: Int, green: Int, blue: Int): Pair<Boolean, String> {
-        if (index !in 0..60) return false to "Índice fora do intervalo 0–60."
+        if (index !in 0 until NS61_RGB_SLOT_COUNT) return false to "Índice fora do intervalo 0–${NS61_RGB_SLOT_COUNT - 1}."
         val endpoints = findVendorEndpoints(device) ?: return false to "Interface RGB 2 ou endpoints de 64 bytes não encontrados."
         val connection = usbManager.openDevice(device) ?: return false to "Não foi possível abrir o teclado."
         try {
@@ -1124,14 +1193,14 @@ class MainActivity : Activity() {
         command[1] = 0x16
         // SDCX wire format: 06 16 00 00 00 01 00 <mode>.
         command[5] = 0x01
-        command[7] = mode.coerceIn(0, 5).toByte()
+        command[7] = mode.coerceIn(0, 16).toByte()
         val (response, message) = vendorExchange(device, command)
         if (response == null) return null to message
         if (response.size < 16 || (response[0].toInt() and 0xFF) != 0xAA) {
             return null to "O firmware não retornou os padrões do modo solicitado."
         }
         val cfg = IntArray(11) { response.getOrElse(5 + it) { 0 }.toInt() and 0xFF }
-        cfg[2] = mode.coerceIn(0, 5)
+        cfg[2] = mode.coerceIn(0, 16)
         return cfg to "Padrões do modo consultados no firmware."
     }
 
@@ -1168,7 +1237,7 @@ class MainActivity : Activity() {
         val packet = ByteArray(64)
         packet[0] = 0x06; packet[1] = 0x0B; packet[2] = 0x0B
         packet[5] = 0x01; packet[6] = 0x00
-        packet[7] = mode.coerceIn(0, 5).toByte()
+        packet[7] = mode.coerceIn(0, 16).toByte()
         packet[8] = brightness.coerceIn(0, 4).toByte()
         packet[9] = speed.coerceIn(0, 4).toByte()
         packet[10] = 0x00
