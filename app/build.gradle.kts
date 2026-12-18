@@ -15,7 +15,7 @@ android {
     defaultConfig {
         // Identificador separado para permitir instalação limpa sem conflito
         // com APKs de teste anteriores assinados por chaves diferentes.
-        applicationId = "br.com.araujo.ns61rgb.v18"
+        applicationId = "br.com.araujo.ns61rgb.v19"
         minSdk = 26
         targetSdk = 35
         versionCode = 17
