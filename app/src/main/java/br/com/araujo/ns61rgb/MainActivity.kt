@@ -609,7 +609,7 @@ class MainActivity : Activity() {
         var originalLightConfig: IntArray? = null
         var activeTestIndex = -1
         val ledTestStatus = TextView(this).apply {
-            text = "Teste físico ainda não executado. Carregue a tabela original antes de testar."
+            text = "Perfil HH-61 identificado: 61 teclas físicas em índices RGB esparsos. Prepare o teste antes de alterar LEDs."
             textSize = 12f
             setTextColor(0xFFFFD58A.toInt())
             setPadding(0, 8, 0, 6)
@@ -671,12 +671,12 @@ class MainActivity : Activity() {
             }
         })
         panel.addView(Button(this).apply {
-            text = "TESTE CONTROLADO • HIPÓTESE MODO 5"
+            text = "TESTE FÍSICO • MODO PERSONALIZADO 16 (HH-61)"
             setOnClickListener {
                 val saved = originalLedTable
                 val cfg = originalLightConfig
                 if (saved == null || cfg == null) {
-                    ledTestStatus.text = "Primeiro toque em PREPARAR TESTE REVERSÍVEL para salvar as 61 cores e o modo atual."
+                    ledTestStatus.text = "Primeiro toque em PREPARAR TESTE REVERSÍVEL para salvar as 127 posições RGB e o modo atual."
                 } else {
                     ledTestStatus.text = "Consultando o perfil HH-61: modo personalizado 16 e mapa de teclas NS61..."
                     isEnabled = false
@@ -724,7 +724,7 @@ class MainActivity : Activity() {
                     ledTestStatus.text = "Primeiro toque em PREPARAR TESTE REVERSÍVEL."
                 } else {
                     val nextIndex = NS61_KEYS[ledIndexSeek.progress].second
-                    ledTestStatus.text = "Restaurando índice anterior e testando posição $nextIndex..."
+                    ledTestStatus.text = "Restaurando tabela original e testando ${NS61_KEYS[ledIndexSeek.progress].first} (índice $nextIndex)..."
                     Thread {
                         val result = writePerKeyColorBulkVerified(device, nextIndex, 255, 24, 24, saved)
                         runOnUiThread {
