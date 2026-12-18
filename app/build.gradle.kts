@@ -13,11 +13,13 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "br.com.araujo.ns61rgb"
+        // Identificador separado para permitir instalação limpa sem conflito
+        // com APKs de teste anteriores assinados por chaves diferentes.
+        applicationId = "br.com.araujo.ns61rgb.v18"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.7"
+        versionCode = 16
+        versionName = "1.8"
     }
 
     signingConfigs {
