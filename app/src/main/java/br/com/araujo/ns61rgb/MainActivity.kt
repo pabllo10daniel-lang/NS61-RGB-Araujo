@@ -876,6 +876,34 @@ class MainActivity : Activity() {
         return null
     }
 
+    // Envia comandos SDCX sem resposta (por exemplo SET_LIGHT 0x0B).
+    // Diferente de GET_* e dos blocos RGB 0x12, SET_LIGHT usa escrita simples.
+    private fun vendorSendNoAck(device: UsbDevice, command: ByteArray): Pair<Boolean, String> {
+        val endpoints = findVendorEndpoints(device) ?: return false to "Interface HID de configuração com endpoints IN/OUT de 64 bytes não encontrada."
+        val connection = usbManager.openDevice(device) ?: return false to "Não foi possível abrir o teclado. Verifique a permissão USB."
+        try {
+            if (!connection.claimInterface(endpoints.first, true)) return false to "O Android não conseguiu reservar a interface HID de configuração."
+            try {
+                for (drain in 0 until 8) {
+                    val stale = ByteArray(64)
+                    val count = connection.bulkTransfer(endpoints.second, stale, stale.size, 25)
+                    if (count <= 0) break
+                }
+                val packet = ByteArray(64)
+                command.copyInto(packet, endIndex = minOf(command.size, packet.size))
+                val sent = connection.bulkTransfer(endpoints.third, packet, packet.size, 1200)
+                return if (sent == 64) true to "Relatório HID enviado sem aguardar ACK (comando sem resposta)."
+                else false to "Falha ao enviar relatório HID de 64 bytes (retorno $sent)."
+            } finally {
+                connection.releaseInterface(endpoints.first)
+            }
+        } catch (e: Exception) {
+            return false to "Erro ao enviar comando HID: ${e.message ?: "desconhecido"}"
+        } finally {
+            connection.close()
+        }
+    }
+
     private fun vendorExchange(device: UsbDevice, command: ByteArray): Pair<ByteArray?, String> {
         val endpoints = findVendorEndpoints(device) ?: return null to "Interface HID de configuração com endpoints IN/OUT de 64 bytes não encontrada."
         val connection = usbManager.openDevice(device) ?: return null to "Não foi possível abrir o teclado. Verifique a permissão USB."
@@ -1116,8 +1144,8 @@ class MainActivity : Activity() {
         packet[1] = 0x0B
         packet[2] = 0x0B
         for (i in 0 until 11) packet[5 + i] = config[i].coerceIn(0, 255).toByte()
-        val (ack, message) = vendorExchange(device, packet)
-        if (ack == null) return false to "O teclado não confirmou a gravação da configuração: $message"
+        val (sent, message) = vendorSendNoAck(device, packet)
+        if (!sent) return false to message
         val (readBack, readMessage) = readLightConfig(device)
         if (readBack == null) return false to "Configuração enviada, mas a releitura falhou: $readMessage"
         return if (readBack.contentEquals(config)) true to "Configuração de iluminação confirmada por releitura."
@@ -1152,8 +1180,8 @@ class MainActivity : Activity() {
         // o controle de brilho aparenta não fazer diferença.
         val scaledValue = if (brightness <= 0) 0 else (value.coerceIn(0, 255) * brightness / 4)
         packet[15] = scaledValue.coerceIn(0, 255).toByte()
-        val (response, message) = vendorExchange(device, packet)
-        if (response == null) return message
+        val (sent, message) = vendorSendNoAck(device, packet)
+        if (!sent) return message
         val (actual, readMessage) = readLightConfig(device)
         if (actual == null) return "Comando enviado, mas não foi possível confirmar a configuração: $readMessage"
         val modeOk = actual[2] == mode
